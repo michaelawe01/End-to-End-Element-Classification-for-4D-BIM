@@ -1,0 +1,25 @@
+\contentsline {section}{\numberline {1}Data evaluation}{3}{section.1}%
+\contentsline {subsection}{\numberline {1.1}Class balance}{3}{subsection.1.1}%
+\contentsline {subsection}{\numberline {1.2}Feature engineering}{4}{subsection.1.2}%
+\contentsline {section}{\numberline {2}Predictive performance}{5}{section.2}%
+\contentsline {subsection}{\numberline {2.1}Leaderboard}{5}{subsection.2.1}%
+\contentsline {subsection}{\numberline {2.2}ROC and precision-recall curves}{6}{subsection.2.2}%
+\contentsline {subsection}{\numberline {2.3}Per-class performance}{7}{subsection.2.3}%
+\contentsline {section}{\numberline {3}Feature analysis}{8}{section.3}%
+\contentsline {subsection}{\numberline {3.1}Pset-leakage diagnostic}{8}{subsection.3.1}%
+\contentsline {subsection}{\numberline {3.2}Learning curve}{9}{subsection.3.2}%
+\contentsline {subsection}{\numberline {3.3}Model agreement}{9}{subsection.3.3}%
+\contentsline {subsection}{\numberline {3.4}Calibration and class separability}{10}{subsection.3.4}%
+\contentsline {section}{\numberline {4}Model complexity}{12}{section.4}%
+\contentsline {section}{\numberline {5}Computational efficiency}{13}{section.5}%
+\contentsline {subsection}{\numberline {5.1}Inference latency}{13}{subsection.5.1}%
+\contentsline {subsection}{\numberline {5.2}Training cost}{14}{subsection.5.2}%
+\contentsline {section}{\numberline {6}Calibration across all models}{16}{section.6}%
+\contentsline {section}{\numberline {7}Interpretability}{17}{section.7}%
+\contentsline {section}{\numberline {8}Robustness}{18}{section.8}%
+\contentsline {section}{\numberline {9}Hyperparameters, architecture, and input features}{19}{section.9}%
+\contentsline {section}{\numberline {10}Scope and limitations}{22}{section.10}%
+\contentsline {section}{\numberline {11}GPU enablement}{22}{section.11}%
+\contentsline {subsection}{\numberline {11.1}GPU training run}{22}{subsection.11.1}%
+\contentsline {subsection}{\numberline {11.2}Recommendation}{24}{subsection.11.2}%
+\contentsline {section}{\numberline {12}Architecture family takeaways}{25}{section.12}%

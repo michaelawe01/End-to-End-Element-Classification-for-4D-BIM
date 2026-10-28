@@ -1,0 +1,26 @@
+\begin{longtable}{rlllllll}
+\toprule
+\# & Model & Family & Accuracy & Precision & Recall & Macro F1 & Macro AUC \\
+\midrule
+\endhead
+1 & Logistic Regression & Tabular -- linear/kernel & 100.00\% & 100.00\% & 100.00\% & 100.00\% & 1.0000 \\
+2 & SVM (RBF) & Tabular -- linear/kernel & 100.00\% & 100.00\% & 100.00\% & 100.00\% & 1.0000 \\
+3 & FusionNet & Deep -- fusion/metric & 100.00\% & 100.00\% & 100.00\% & 100.00\% & 1.0000 \\
+4 & Extra Trees & Tabular -- tree ensemble & 99.54\% & 99.56\% & 99.54\% & 99.54\% & 1.0000 \\
+5 & k-NN & Tabular -- instance/other & 99.54\% & 99.56\% & 99.54\% & 99.54\% & 1.0000 \\
+6 & Random Forest & Tabular -- tree ensemble & 99.07\% & 99.12\% & 99.07\% & 99.07\% & 1.0000 \\
+7 & MLP (sklearn) & Tabular -- instance/other & 98.15\% & 98.29\% & 98.15\% & 98.14\% & 0.9999 \\
+8 & XGBoost & Tabular -- boosting & 97.69\% & 97.89\% & 97.69\% & 97.68\% & 0.9998 \\
+9 & LightGBM & Tabular -- boosting & 97.22\% & 97.41\% & 97.22\% & 97.20\% & 0.9997 \\
+10 & Decision Tree & Tabular -- tree ensemble & 97.22\% & 97.34\% & 97.22\% & 97.21\% & 0.9848 \\
+11 & Gaussian NB & Tabular -- instance/other & 94.91\% & 96.04\% & 94.91\% & 94.83\% & 0.9956 \\
+12 & Metric Embed. + k-NN & Deep -- fusion/metric & 94.44\% & 94.76\% & 94.44\% & 94.41\% & 0.9748 \\
+13 & PointEdgeNet & Deep -- point cloud & 93.98\% & 94.46\% & 93.98\% & 93.89\% & 0.9937 \\
+14 & MeshFaceNet & Deep -- mesh & 93.52\% & 93.71\% & 93.52\% & 93.50\% & 0.9955 \\
+15 & PointNet & Deep -- point cloud & 91.20\% & 91.51\% & 91.20\% & 91.11\% & 0.9906 \\
+16 & MVCNN & Deep -- voxel/multi-view & 91.20\% & 91.43\% & 91.20\% & 91.16\% & 0.9897 \\
+17 & MeshGAT & Deep -- mesh & 90.74\% & 91.19\% & 90.74\% & 90.64\% & 0.9932 \\
+18 & VoxelCNN & Deep -- voxel/multi-view & 90.74\% & 91.47\% & 90.74\% & 90.79\% & 0.9921 \\
+19 & PointNet++ & Deep -- point cloud & 87.04\% & 87.73\% & 87.04\% & 86.55\% & 0.9855 \\
+\bottomrule
+\end{longtable}

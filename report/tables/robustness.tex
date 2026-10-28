@@ -1,0 +1,18 @@
+\begin{longtable}{lrrr}
+\toprule
+Model & Random-split accuracy & Held-out-project accuracy & Drop \\
+\midrule
+\endhead
+Extra Trees & 99.5\% & 93.0\% $\pm$ 4.7\% & 6.5 pts \\
+Logistic Regression & 100.0\% & 90.3\% $\pm$ 5.9\% & 9.7 pts \\
+Random Forest & 99.1\% & 87.7\% $\pm$ 4.9\% & 11.4 pts \\
+Gaussian NB & 94.9\% & 87.2\% $\pm$ 3.9\% & 7.7 pts \\
+MLP (sklearn) & 98.1\% & 86.5\% $\pm$ 6.4\% & 11.7 pts \\
+LightGBM & 97.2\% & 85.9\% $\pm$ 3.2\% & 11.3 pts \\
+k-NN & 99.5\% & 85.5\% $\pm$ 7.0\% & 14.0 pts \\
+XGBoost & 97.7\% & 82.4\% $\pm$ 6.4\% & 15.3 pts \\
+SVM (RBF) & 100.0\% & 74.5\% $\pm$ 15.2\% & 25.5 pts \\
+Decision Tree & 97.2\% & 74.5\% $\pm$ 8.2\% & 22.8 pts \\
+\bottomrule
+\end{longtable}
+{\footnotesize 5-fold GroupKFold by source IFC file, 27 distinct projects, 1080 elements.}

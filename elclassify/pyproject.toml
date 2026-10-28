@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "elclassify"
+version = "0.1.0"
+description = "Standalone, pluggable IFC element classifier - choose from 15 trained models, classify every element in an IFC file."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "ifcopenshell",
+    "numpy",
+    "pandas",
+    "scikit-learn",
+    "tensorflow",
+    "lightgbm",
+    "xgboost",
+    "joblib",
+]
+
+[project.optional-dependencies]
+server = ["fastapi", "uvicorn", "pydantic", "python-multipart"]
+
+[project.scripts]
+elclassify = "elclassify.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["elclassify*"]

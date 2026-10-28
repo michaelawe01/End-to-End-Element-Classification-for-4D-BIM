@@ -1,0 +1,65 @@
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1793023842.693273   33308 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1793023843.746132   33308 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+C:\Users\Michael\Desktop\buvisdata\backend\venv\Lib\site-packages\keras\src\layers\layer.py:431: UserWarning: `build()` was called on layer 'edge1', however the layer does not have a `build()` method implemented and it looks like it has unbuilt state. This will cause the layer to be marked as built, despite not being actually built, which may cause failures down the line. Make sure to implement a proper `build()` method.
+  warnings.warn(
+C:\Users\Michael\Desktop\buvisdata\backend\venv\Lib\site-packages\keras\src\layers\layer.py:431: UserWarning: `build()` was called on layer 'edge2', however the layer does not have a `build()` method implemented and it looks like it has unbuilt state. This will cause the layer to be marked as built, despite not being actually built, which may cause failures down the line. Make sure to implement a proper `build()` method.
+  warnings.warn(
+C:\Users\Michael\Desktop\buvisdata\backend\venv\Lib\site-packages\keras\src\layers\layer.py:431: UserWarning: `build()` was called on layer 'edge3', however the layer does not have a `build()` method implemented and it looks like it has unbuilt state. This will cause the layer to be marked as built, despite not being actually built, which may cause failures down the line. Make sure to implement a proper `build()` method.
+  warnings.warn(
+C:\Users\Michael\Desktop\buvisdata\backend\venv\Lib\site-packages\keras\src\layers\layer.py:431: UserWarning: `build()` was called on layer 'edge4', however the layer does not have a `build()` method implemented and it looks like it has unbuilt state. This will cause the layer to be marked as built, despite not being actually built, which may cause failures down the line. Make sure to implement a proper `build()` method.
+  warnings.warn(
+I0000 00:00:1793023928.233395   33308 cpu_feature_guard.cc:227] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: SSE3 SSE4.1 SSE4.2 AVX AVX2 AVX_VNNI FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+WARNING:tensorflow:From C:\Users\Michael\Desktop\buvisdata\backend\venv\Lib\site-packages\keras\src\backend\tensorflow\core.py:233: The name tf.placeholder is deprecated. Please use tf.compat.v1.placeholder instead.
+
+WARNING:tensorflow:TensorFlow GPU support is not available on native Windows for TensorFlow >= 2.11. Even if CUDA/cuDNN are installed, GPU will not be used. Please use WSL2 or the TensorFlow-DirectML plugin.
+C:\Users\Michael\Desktop\buvisdata\backend\venv\Lib\site-packages\keras\src\layers\layer.py:431: UserWarning: `build()` was called on layer 'sa1', however the layer does not have a `build()` method implemented and it looks like it has unbuilt state. This will cause the layer to be marked as built, despite not being actually built, which may cause failures down the line. Make sure to implement a proper `build()` method.
+  warnings.warn(
+C:\Users\Michael\Desktop\buvisdata\backend\venv\Lib\site-packages\keras\src\layers\layer.py:431: UserWarning: `build()` was called on layer 'sa2', however the layer does not have a `build()` method implemented and it looks like it has unbuilt state. This will cause the layer to be marked as built, despite not being actually built, which may cause failures down the line. Make sure to implement a proper `build()` method.
+  warnings.warn(
+E0000 00:00:1793023945.991947   33308 util.cc:131] oneDNN supports DT_INT32 only on platforms with AVX-512. Falling back to the default Eigen-based implementation if present.
+C:\Users\Michael\Desktop\buvisdata\backend\venv\Lib\site-packages\keras\src\layers\layer.py:431: UserWarning: `build()` was called on layer 'face_rotate', however the layer does not have a `build()` method implemented and it looks like it has unbuilt state. This will cause the layer to be marked as built, despite not being actually built, which may cause failures down the line. Make sure to implement a proper `build()` method.
+  warnings.warn(
+C:\Users\Michael\Desktop\buvisdata\backend\venv\Lib\site-packages\keras\src\layers\layer.py:431: UserWarning: `build()` was called on layer 'gat_face_rotate', however the layer does not have a `build()` method implemented and it looks like it has unbuilt state. This will cause the layer to be marked as built, despite not being actually built, which may cause failures down the line. Make sure to implement a proper `build()` method.
+  warnings.warn(
+C:\Users\Michael\Desktop\buvisdata\backend\venv\Lib\site-packages\keras\src\layers\layer.py:431: UserWarning: `build()` was called on layer 'gat_conv1_gat_agg', however the layer does not have a `build()` method implemented and it looks like it has unbuilt state. This will cause the layer to be marked as built, despite not being actually built, which may cause failures down the line. Make sure to implement a proper `build()` method.
+  warnings.warn(
+C:\Users\Michael\Desktop\buvisdata\backend\venv\Lib\site-packages\keras\src\layers\layer.py:431: UserWarning: `build()` was called on layer 'gat_conv2_gat_agg', however the layer does not have a `build()` method implemented and it looks like it has unbuilt state. This will cause the layer to be marked as built, despite not being actually built, which may cause failures down the line. Make sure to implement a proper `build()` method.
+  warnings.warn(
+C:\Users\Michael\Desktop\buvisdata\backend\venv\Lib\site-packages\keras\src\layers\layer.py:431: UserWarning: `build()` was called on layer 'face_rotate', however the layer does not have a `build()` method implemented and it looks like it has unbuilt state. This will cause the layer to be marked as built, despite not being actually built, which may cause failures down the line. Make sure to implement a proper `build()` method.
+  warnings.warn(
+C:\Users\Michael\Desktop\buvisdata\backend\venv\Lib\site-packages\keras\src\layers\layer.py:431: UserWarning: `build()` was called on layer 'face_rotate', however the layer does not have a `build()` method implemented and it looks like it has unbuilt state. This will cause the layer to be marked as built, despite not being actually built, which may cause failures down the line. Make sure to implement a proper `build()` method.
+  warnings.warn(
+permutation importance: LightGBM_tabular...
+  done: LightGBM_tabular
+permutation importance: XGBoost...
+  done: XGBoost
+permutation importance: RandomForest...
+  done: RandomForest
+permutation importance: ExtraTrees...
+  done: ExtraTrees
+permutation importance: DecisionTree...
+  done: DecisionTree
+permutation importance: LogisticRegression...
+  done: LogisticRegression
+permutation importance: SVM_RBF...
+  done: SVM_RBF
+permutation importance: KNN...
+  done: KNN
+permutation importance: GaussianNB...
+  done: GaussianNB
+permutation importance: MLP_sklearn...
+  done: MLP_sklearn
+done: PointEdgeNet
+done: PointNet
+done: PointNet2
+done: MeshFaceNet
+done: MeshGAT
+done: VoxelCNN
+done: MVCNN
+done: FusionNet
+done: MetricEmbeddingNet_KNN
+
+Wrote C:\Users\Michael\Desktop\buvisdata\backend\data\dataset\training\reports\architecture_report.json (34.1 KB)

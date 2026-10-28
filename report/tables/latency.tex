@@ -1,0 +1,26 @@
+\begin{longtable}{lrrrrr}
+\toprule
+Model & Mean (ms) & Median (ms) & P95 (ms) & P99 (ms) & Throughput (elem/s) \\
+\midrule
+\endhead
+Logistic Regression & 0.06 & 0.06 & 0.06 & 0.07 & 1477429 \\
+SVM (RBF) & 0.08 & 0.08 & 0.09 & 0.16 & 54284 \\
+FusionNet & 47.41 & 46.93 & 50.82 & 52.84 & 185 \\
+Extra Trees & 27.62 & 27.55 & 29.58 & 31.14 & 5636 \\
+k-NN & 16.06 & 15.92 & 18.30 & 18.92 & 12956 \\
+Random Forest & 29.53 & 27.93 & 32.33 & 65.51 & 5808 \\
+MLP (sklearn) & 0.07 & 0.07 & 0.08 & 0.09 & 317414 \\
+XGBoost & 0.75 & 0.72 & 0.94 & 1.10 & 85871 \\
+LightGBM & 0.48 & 0.47 & 0.66 & 0.88 & 138444 \\
+Decision Tree & 0.05 & 0.05 & 0.07 & 0.08 & 2059104 \\
+Gaussian NB & 0.30 & 0.29 & 0.31 & 0.37 & 297521 \\
+Metric Embed. + k-NN & 69.52 & 68.58 & 76.35 & 78.55 & 171 \\
+PointEdgeNet & 46.61 & 46.56 & 49.74 & 54.49 & 105 \\
+MeshFaceNet & 47.26 & 45.32 & 49.44 & 86.46 & 181 \\
+PointNet & 36.97 & 36.84 & 39.26 & 42.05 & 1420 \\
+MVCNN & 37.35 & 37.12 & 40.95 & 42.33 & 1181 \\
+MeshGAT & 46.91 & 46.83 & 49.27 & 50.09 & 148 \\
+VoxelCNN & 37.19 & 37.02 & 39.46 & 42.58 & 1531 \\
+PointNet++ & 39.15 & 38.95 & 42.20 & 46.83 & 685 \\
+\bottomrule
+\end{longtable}

@@ -1,0 +1,291 @@
+\documentclass[10pt]{article}
+
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{caption}
+\usepackage{float}
+
+\hypersetup{colorlinks=true, linkcolor=blue, citecolor=blue, urlcolor=blue}
+\setlength{\parskip}{0.4em}
+\setlength{\parindent}{0pt}
+
+\title{\textbf{buvisdata --- Model Architecture Evaluation Report}}
+\author{19 classifiers for IFC/BIM element classification}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+19 classifiers are compared on an identical held-out test split (216 elements, 18 per class, 12 classes): a tabular/classical ML suite (LightGBM, XGBoost, Random Forest, Extra Trees, Decision Tree, Logistic Regression, SVM, k-NN, Gaussian NB, MLP) on 129 engineered features, and nine original geometry-learning architectures spanning point-cloud (PointEdgeNet, PointNet, PointNet++), mesh (MeshFaceNet, MeshGAT), volumetric/projection (VoxelCNN, MVCNN), and fusion/metric-learning (FusionNet, Metric-Embedding~+~k-NN) representations. Beyond predictive performance, this report evaluates model complexity, training and inference cost, calibration, interpretability (permutation importance and SHAP), and --- critically --- robustness under a genuine leave-project-out generalization test, which materially changes which models should be considered ``best.''
+\end{abstract}
+
+\tableofcontents
+\clearpage
+
+\section{Data evaluation}
+
+\subsection{Class balance}
+Figure~\ref{fig:class_balance} shows real ground-truth labeled-element counts across all 19 target classes the buvisdata app supports, before the 90/class balancing applied for training. This is the actual reason training uses 12 classes, not 19: Pier cap, Footing, Pier, Foundation, Bad, Others, and Finishing never reached the 100/class collection target.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{figures/01_class_balance.png}
+\caption{Class balance across all 19 target classes. Red bars never reached the 100/class target and were excluded from training.}
+\label{fig:class_balance}
+\end{figure}
+
+\input{tables/class_balance.tex}
+
+\subsection{Feature engineering}
+Each element is described by 129 engineered features: raw geometry (vertex/edge/face counts, surface area, volume, oriented bounding box dimensions and aspect ratios), quantities (length/width/height/area/volume from IFC Qto sets), categorical shape descriptors (one-hot encoded shape type and orientation), hierarchy/location (storey elevation, ordinal, relative position), and Pset properties expanded into individual boolean/numeric columns with companion \texttt{\_missing} indicators (so ``genuinely zero'' and ``not reported by this authoring tool'' are never conflated). \texttt{ifc\_class}, \texttt{predefined\_type}, \texttt{object\_type}, and \texttt{name} are deliberately excluded from training to prevent the model from trivially learning ``authoring tool's own classification = answer,'' which would defeat the point for exactly the ambiguous/generic elements this project cares about most.
+
+\clearpage
+\section{Predictive performance}
+
+\subsection{Leaderboard}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/02_leaderboard.png}
+\caption{Accuracy across all 19 models, colored by architecture family.}
+\label{fig:leaderboard}
+\end{figure}
+
+\input{tables/results.tex}
+
+\subsection{ROC and precision-recall curves}
+Figure~\ref{fig:roc_pr} shows one curve per architecture family (the strongest performer within each) rather than all 19, since 19 near-identical curves would be unreadable.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/03_roc_pr_curves.png}
+\caption{ROC (left) and precision-recall (right) curves, macro one-vs-rest, best model per family.}
+\label{fig:roc_pr}
+\end{figure}
+
+\subsection{Per-class performance}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/04_f1_heatmap.png}
+\caption{Per-class F1 score, by model.}
+\label{fig:f1_heatmap}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/05_confusion_matrices.png}
+\caption{Confusion matrices for the top overall model, a representative pure-geometry model, and the most robust generalizer (see Section~\ref{sec:robustness}).}
+\label{fig:confusion}
+\end{figure}
+
+\clearpage
+\section{Feature analysis}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/06_correlation_and_importance.png}
+\caption{Feature correlation (top 18 by importance, left) and LightGBM split-count feature importance (right).}
+\label{fig:corr_importance}
+\end{figure}
+
+\subsection{Pset-leakage diagnostic}
+LogisticRegression and SVM\_RBF both reach 100\% test accuracy, which is suspicious enough to check directly: every Pset property has a companion \texttt{\_missing} indicator, and \emph{which} Psets a tool populates is itself correlated with how that tool typed the element --- the same kind of leakage \texttt{ifc\_class} was excluded to avoid. Re-fitting with Pset columns removed entirely, and again with only the \texttt{\_missing} flags removed, isolates how much of the 100\% is attributable to each piece.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.65\textwidth]{figures/07_leak_diagnostic.png}
+\caption{Pset-leakage diagnostic: dropping Psets entirely costs 4--5 points (genuine signal); dropping just the missing-flags costs under half a point (the leak is real but tiny).}
+\label{fig:leak}
+\end{figure}
+
+\subsection{Learning curve}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\textwidth]{figures/08_learning_curve.png}
+\caption{LightGBM retrained from scratch on increasing fractions of the training set.}
+\label{fig:learning_curve}
+\end{figure}
+
+\subsection{Model agreement}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/09_agreement_disagreement.png}
+\caption{Pairwise model agreement (left) and per-class disagreement rate across all 19 models (right).}
+\label{fig:agreement}
+\end{figure}
+
+\subsection{Calibration and class separability}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\textwidth]{figures/10_calibration_curve.png}
+\caption{Calibration curve, LightGBM, 4 representative classes.}
+\label{fig:calibration_curve}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{figures/11_tsne.png}
+\caption{t-SNE projection of the 129-dimensional tabular feature space.}
+\label{fig:tsne}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/12_box_plots.png}
+\caption{Geometric diversity by class: OBB length (left) and length/width aspect ratio (right).}
+\label{fig:boxplots}
+\end{figure}
+
+\clearpage
+\section{Model complexity}
+\label{sec:complexity}
+Parameter counts are not directly comparable across model \emph{types} --- a k-NN's ``parameters'' are its entire stored training set, a tree ensemble's are its total node count, a neural net's are its weight matrices --- but are comparable \emph{within} a type. File size and parameter efficiency (macro-F1 per million parameters) are comparable across all 19.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.65\textwidth]{figures/13_complexity_scatter.png}
+\caption{Accuracy vs.\ model complexity (log-scaled parameter count).}
+\label{fig:complexity_scatter}
+\end{figure}
+
+\input{tables/complexity.tex}
+
+\clearpage
+\section{Computational efficiency}
+
+\subsection{Inference latency}
+Single-element latency (one prediction call at a time, warm model) reflects an interactive ``click Wall, see it highlight'' use case; batch throughput reflects classifying a whole uploaded model at once. Measured on a 24-core CPU with no GPU acceleration (see Section~\ref{sec:gpu} regarding GPU availability for future training).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{figures/14_inference_latency.png}
+\caption{Single-element latency (bar = median, dot = p95), log scale.}
+\label{fig:latency}
+\end{figure}
+
+\input{tables/latency.tex}
+
+\subsection{Training cost}
+Every model in this report was retrained from scratch with timing and resource instrumentation attached (same data, same train/test split, same hyperparameters as produced the evaluated models) --- not reconstructed from approximate historical timestamps. One sampling artifact worth flagging: several classical models train in well under a second, faster than the CPU/RAM sampler's 0.5s interval, so their peak/avg CPU\% shows as 0\% in the table --- a measurement-frequency gap, not a claim those fits used no CPU at all.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{figures/15_training_cost.png}
+\caption{Training time, log scale.}
+\label{fig:training_cost}
+\end{figure}
+
+\input{tables/training_cost.tex}
+
+\clearpage
+\section{Calibration across all models}
+Brier score and log loss (lower is better, both penalize confident-and-wrong predictions harshly) and expected calibration error (ECE --- lower is better, the gap between stated confidence and actual accuracy within confidence bins). A downstream tool deciding whether to trust a prediction automatically vs.\ flag it for review needs this, not just accuracy.
+
+\input{tables/calibration.tex}
+
+\clearpage
+\section{Interpretability}
+Three different lenses on ``what matters,'' deliberately kept separate rather than averaged: split-count (Figure~\ref{fig:corr_importance}, right), permutation importance (how much macro-F1 drops when a feature is shuffled, computed for all 10 tabular models), and SHAP (how much a feature pushes each individual prediction, computed for LightGBM via its exact tree explainer).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/16_permutation_and_shap.png}
+\caption{Permutation importance (left) and mean $|$SHAP$|$ (right), LightGBM, top 15 features.}
+\label{fig:permutation_shap}
+\end{figure}
+
+\clearpage
+\section{Robustness}
+\label{sec:robustness}
+Every other number in this report comes from a \emph{random} element-level train/test split, which cannot catch a model quietly keying off something project-specific (an authoring tool's naming convention, which Psets it happens to populate) rather than genuine geometry/property signal. This section uses 5-fold \textbf{GroupKFold by source IFC file} (27 distinct projects in the labeled pool), so every fold's test elements come from projects entirely absent from that fold's training data. Scoped to the 10 tabular models --- the 9 geometry nets would need their mesh/point/voxel tensors rebuilt per fold, deferred as future work (Section~\ref{sec:scope}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{figures/17_robustness.png}
+\caption{Random-split accuracy vs.\ held-out-project accuracy (error bars = std across 5 folds).}
+\label{fig:robustness}
+\end{figure}
+
+\input{tables/robustness.tex}
+
+\textbf{Key finding:} the two ``perfect'' random-split models do not survive genuine project-level generalization testing. SVM\_RBF collapses from 100\% to 74.5\%~$\pm$~15.2\% (large fold-to-fold variance besides), and Logistic Regression from 100\% to 90.3\%~$\pm$~5.9\%. Extra Trees --- never above 99.5\% on the random split --- generalizes best at 93.0\%~$\pm$~4.7\%. \textbf{The random-split leaderboard in Section~2 should not be read as a deployment-readiness ranking on its own.}
+
+\clearpage
+\section{Hyperparameters, architecture, and input features}
+Authored directly from the training code, not computed. None of these architectures or hyperparameters came from a formal search --- each was hand-chosen once, so there is no hyperparameter-tuning cost to report for any of them.
+
+\input{tables/documentation.tex}
+
+\clearpage
+\section{Scope and limitations}
+\label{sec:scope}
+\begin{itemize}[leftmargin=1.3em]
+\item \textbf{GPU metrics --- not applicable at the time of this evaluation run.} All models above were trained CPU-only. See Section~\ref{sec:gpu} for the current GPU-enablement status and path forward.
+\item \textbf{Energy consumption --- not measured.} No power-monitoring hardware is available in this environment.
+\item \textbf{FLOPs/MACs --- a structural estimate, not a runtime trace, and a partial one.} Computed by walking each model's Dense/Conv/TimeDistributed layers and multiplying shapes; correctly captures PointNet, PointNet2, VoxelCNN, and MVCNN (standard layers throughout) but \emph{undercounts} PointEdgeNet, MeshFaceNet, MeshGAT, FusionNet, and MetricEmbeddingNet, whose custom EdgeConv/mesh-aggregation blocks call Dense layers inside a custom \texttt{call()} method that Keras's introspection does not expose shapes for outside the top-level Functional graph.
+\item \textbf{SHAP --- LightGBM only.} Its tree explainer is exact and fast; a kernel/deep explainer for the other 18 models would each take roughly as long as a full retrain.
+\item \textbf{Hyperparameter tuning cost --- not applicable.} Every architecture/hyperparameter set was hand-chosen once, never formally searched.
+\item \textbf{Cross-project robustness --- tabular models only.} The 9 geometry-input nets would need mesh/point/voxel/multi-view tensors rebuilt fresh per GroupKFold fold --- a several-times-the-original-training-cost undertaking.
+\item \textbf{Statistical reliability --- 5-fold variance for tabular models, single-run for the 9 deep nets.} Re-training with identical hyperparameters shifted the deep-net ranking somewhat from an earlier run (Keras training here is not fully seed-pinned: weight initialization, batch order). Close deep-net rankings should be read as ``roughly tied,'' not strict, until repeated-seed variance is measured.
+\item \textbf{CPU core scaling / concurrent-request load testing --- out of scope.} This is a research comparison, not a production deployment benchmark.
+\end{itemize}
+
+\section{GPU enablement}
+\label{sec:gpu}
+
+All 19 models evaluated in this report (Sections 2--9) were trained CPU-only, because the original stack (TensorFlow/Keras) has no GPU path on native Windows: Google dropped Windows-native GPU builds entirely starting at TensorFlow~2.11, and the historical workaround (the \texttt{tensorflow-directml-plugin}) is no longer published and never supported this project's TensorFlow version regardless. Separately, this machine's Windows Smart App Control policy was suspected to block GPU-enabled PyTorch, based on earlier testing in this project.
+
+Re-testing that assumption directly on this machine's RTX 4080 (16GB) found it no longer holds: a CUDA-enabled PyTorch build (2.6.0+cu124) installs and runs on the GPU without any Smart App Control interference, confirmed with a live \texttt{torch.cuda.is\_available()} check and an actual GPU matrix multiplication. The NVIDIA driver stack itself was never blocked either -- \texttt{nvidia-smi} reports the GPU correctly throughout.
+
+\subsection{GPU training run}
+All 9 custom architectures were re-implemented in PyTorch (identical block structure, channel sizes, and hyperparameters as the Keras originals -- see \texttt{training/models\_torch.py}) and retrained on the RTX 4080, using the same data, same train/test split, and same per-model hyperparameters as the CPU runs in Section~7.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/18_gpu_vs_cpu.png}
+\caption{CPU (TensorFlow/Keras) vs.\ GPU (PyTorch, RTX 4080) training time, log scale, with per-model speedup factor annotated.}
+\label{fig:gpu_vs_cpu}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrrrr}
+\toprule
+Model & CPU time (s) & GPU time (s) & Speedup & CPU acc. & GPU acc. \\
+\midrule
+PointEdgeNet & 1749.0 & 43.3 & 40.4$\times$ & 94.0\% & 92.6\% \\
+FusionNet & 417.0 & 14.7 & 28.4$\times$ & 100.0\% & 99.5\% \\
+MeshFaceNet & 602.3 & 28.0 & 21.5$\times$ & 93.5\% & 92.6\% \\
+MeshGAT & 537.5 & 37.9 & 14.2$\times$ & 90.7\% & 90.3\% \\
+VoxelCNN & 43.5 & 9.2 & 4.7$\times$ & 90.7\% & 92.1\% \\
+PointNet & 49.8 & 14.9 & 3.3$\times$ & 91.2\% & 91.7\% \\
+MVCNN & 15.8 & 9.1 & 1.7$\times$ & 91.2\% & 90.7\% \\
+PointNet2 & 101.1 & 76.9 & 1.3$\times$ & 87.0\% & 84.7\% \\
+\bottomrule
+\end{tabular}
+\caption{Full CPU-vs-GPU comparison. Total across all 8: 58.6 minutes (CPU) vs.\ 3.9 minutes (GPU) -- a 15.0$\times$ overall speedup. Peak GPU memory use across all 8 models stayed under 7.8GB, well within the RTX 4080's 16GB.}
+\end{table}
+
+Two patterns stand out. First, the heavier, more sequentially-dependent architectures (PointEdgeNet's 4 stacked dynamic-graph EdgeConv blocks, MeshFaceNet/MeshGAT/FusionNet's mesh-aggregation blocks) see the largest speedups (14--40$\times$) -- exactly the models where CPU training was most painful. Second, the lightest models (PointNet2, MVCNN) see much smaller speedups (1.3--1.7$\times$), because fixed per-step overhead (Python loop, kernel launch latency, host-device transfer) dominates when the actual compute per step is already small; GPU acceleration pays off less on a model that was already fast. Accuracy is comparable across backends for every model (small differences are consistent with ordinary run-to-run variance from different weight initialization and backend numerics, not a correctness issue in the port).
+
+\subsection{Recommendation}
+For any future retraining of these architectures -- or extending them with more data, more epochs, or larger tensor resolutions (e.g.\ the 512-point/512-face caps that were originally chosen specifically to keep CPU training tractable) -- the PyTorch/GPU path in \texttt{training/models\_torch.py} and \texttt{training/train\_geometry\_torch.py} should be used instead of the CPU Keras scripts. The Keras-trained models already backing buvisdata and Elclassify remain valid and are not replaced by this GPU port in this pass; promoting the GPU-trained weights to production (and updating Elclassify's model registry and the evaluation report to match) is a natural next step once the GPU-trained models have been run through the same full evaluation pipeline (ROC/PR, calibration, permutation importance, robustness) as the CPU ones in this report.
+
+\clearpage
+\section{Architecture family takeaways}
+\begin{itemize}[leftmargin=1.3em]
+\item \textbf{Tabular wins outright.} Every model with access to the 129 engineered features clears 94.9\%, and three reach 100\% on the random split (though see Section~\ref{sec:robustness} for why that is not the whole story).
+\item \textbf{Among pure-geometry nets, the gap between representations is narrower than it first looked.} PointEdgeNet (94.0\%) and MeshFaceNet (93.5\%) lead; PointNet and MVCNN tie at 91.2\%; MeshGAT and VoxelCNN tie at 90.7\%; PointNet++ trails at 87.0\%. This ordering shifted between training runs with identical hyperparameters --- read it as approximate, not a strict ranking (Section~\ref{sec:scope}).
+\item \textbf{Fusing geometry with engineered features (FusionNet, 100\%) essentially inherits the tabular ceiling} while still exercising a real geometry branch.
+\item \textbf{Metric-learning + k-NN (94.4\%) is competitive using a fundamentally different training objective} (triplet loss, no softmax), and uniquely gives a genuine notion of ``distance to the nearest class.''
+\item \textbf{The two ``perfect'' random-split models do not survive genuine project-level generalization testing.} This is the single most consequential finding in this report for model selection: Extra Trees, not SVM\_RBF or Logistic Regression, is the best-supported choice for deployment robustness.
+\end{itemize}
+
+\end{document}

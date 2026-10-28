@@ -1,0 +1,27 @@
+\begin{longtable}{lrrrr}
+\toprule
+Model & Parameters$^*$ & File size (MB) & Macro F1 & F1 per M params \\
+\midrule
+\endhead
+Logistic Regression & 1,560 & 0.01 & 100.0\% & 641.03 \\
+SVM (RBF) & 37,866 & 0.32 & 100.0\% & 26.41 \\
+FusionNet & 3,728,289 & 42.83 & 100.0\% & 0.27 \\
+Extra Trees & 34,434 & 5.40 & 99.5\% & 28.91 \\
+k-NN & 111,456 & 0.44 & 99.5\% & 8.93 \\
+Random Forest & 25,824 & 4.08 & 99.1\% & 38.36 \\
+MLP (sklearn) & 25,676 & 0.31 & 98.1\% & 38.22 \\
+XGBoost & 16,722 & 2.82 & 97.7\% & 58.41 \\
+LightGBM & 42,078 & 2.71 & 97.2\% & 23.10 \\
+Decision Tree & 63 & 0.02 & 97.2\% & 15429.41 \\
+Gaussian NB & 3,108 & 0.02 & 94.8\% & 305.12 \\
+Metric Embed. + k-NN & 3,510,293 & 13.55 & 94.4\% & 0.27 \\
+PointEdgeNet & 653,580 & 7.56 & 93.9\% & 1.44 \\
+MeshFaceNet & 4,048,609 & 46.45 & 93.5\% & 0.23 \\
+PointNet & 151,884 & 1.82 & 91.1\% & 6.00 \\
+MVCNN & 33,420 & 0.44 & 91.2\% & 27.28 \\
+MeshGAT & 4,377,063 & 50.23 & 90.6\% & 0.21 \\
+VoxelCNN & 79,788 & 0.96 & 90.8\% & 11.38 \\
+PointNet++ & 140,012 & 1.67 & 86.5\% & 6.18 \\
+\bottomrule
+\end{longtable}
+{\footnotesize $^*$Not comparable across model \emph{types} -- see Section~\ref{sec:complexity}.}
