@@ -48,6 +48,28 @@ CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+-- Extracted tabular features + geometry for every element, independent of
+-- whether it's labeled. Populated once by the background warm pass (see
+-- app/session.py) so that later classify/browse requests for this element
+-- never need the source IFC file open - see app/feature_cache.py.
+CREATE TABLE IF NOT EXISTS element_feature_cache (
+    model_id INTEGER NOT NULL,
+    global_id TEXT NOT NULL,
+    tabular_json TEXT NOT NULL,
+    mesh_npz_path TEXT NOT NULL,
+    extracted_at TEXT NOT NULL,
+    PRIMARY KEY (model_id, global_id)
+);
+
+-- Marks a model's one-time extraction pass as fully done. Not every
+-- IfcElement has a geometry representation (openings, some containers), so
+-- "cached row count == models.element_count" is never true for most models -
+-- this explicit flag is the real completion signal instead.
+CREATE TABLE IF NOT EXISTS model_cache_status (
+    model_id INTEGER PRIMARY KEY,
+    completed_at TEXT NOT NULL
+);
 """
 
 
@@ -55,12 +77,21 @@ def _connect():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    # Default rollback-journal mode serializes all readers behind any writer
+    # (and vice versa) for the duration of a transaction - with a new
+    # connection opened per request and reads/writes interleaving constantly
+    # (classify calls vs. list/status calls), that meant ordinary reads could
+    # queue up for the full 5s busy_timeout. WAL lets readers proceed
+    # concurrently with a single writer instead of blocking on it.
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("PRAGMA synchronous = NORMAL")
     return conn
 
 
 def init_db():
     with _connect() as conn:
         conn.executescript(SCHEMA)
+        _migrate(conn)
         for cls in TARGET_CLASSES:
             conn.execute(
                 "INSERT OR IGNORE INTO class_budget (class_name, target_count, current_count) "
@@ -68,6 +99,18 @@ def init_db():
                 (cls,),
             )
         conn.commit()
+
+
+def _migrate(conn):
+    """Columns added after the table already existed in deployed databases -
+    CREATE TABLE IF NOT EXISTS above only helps for brand-new DBs."""
+    cols = {row["name"] for row in conn.execute("PRAGMA table_info(elements)")}
+    if "merged_into_key" not in cols:
+        # Set once an element is consumed by a merge (see app/merge.py) -
+        # its value is the merged record's label key, so it's blocked from
+        # being independently classified again (would double-count the same
+        # geometry in the dataset: once alone, once as part of the merge).
+        conn.execute("ALTER TABLE elements ADD COLUMN merged_into_key TEXT")
 
 
 @contextmanager
@@ -154,6 +197,8 @@ def delete_model_rows(model_id: int):
     with get_conn() as conn:
         conn.execute("DELETE FROM class_model_contrib WHERE model_id = ?", (model_id,))
         conn.execute("DELETE FROM elements WHERE model_id = ?", (model_id,))
+        conn.execute("DELETE FROM element_feature_cache WHERE model_id = ?", (model_id,))
+        conn.execute("DELETE FROM model_cache_status WHERE model_id = ?", (model_id,))
         conn.execute("DELETE FROM models WHERE id = ?", (model_id,))
 
 
@@ -188,6 +233,26 @@ def get_element_row(model_id: int, global_id: str):
         return dict(row) if row else None
 
 
+def mark_elements_merged(model_id: int, global_ids: list[str], merged_key: str):
+    with get_conn() as conn:
+        conn.executemany(
+            "UPDATE elements SET merged_into_key = ? WHERE model_id = ? AND global_id = ?",
+            [(merged_key, model_id, gid) for gid in global_ids],
+        )
+
+
+def unmark_elements_merged(model_id: int, global_ids: list[str]):
+    """Frees elements back up for individual classification - called when
+    the merged record that consumed them gets deleted (see
+    storage.delete_label), so "merged, then undone" doesn't leave them
+    permanently stuck."""
+    with get_conn() as conn:
+        conn.executemany(
+            "UPDATE elements SET merged_into_key = NULL WHERE model_id = ? AND global_id = ?",
+            [(model_id, gid) for gid in global_ids],
+        )
+
+
 def list_elements(model_id: int, unlabeled_only: bool = False, ifc_class: str | None = None):
     query = "SELECT * FROM elements WHERE model_id = ?"
     params: list = [model_id]
@@ -217,6 +282,30 @@ def element_class_breakdown(model_id: int):
 
 
 # ------------------------------------------------------------- budgeting ---
+
+def list_class_names() -> list[str]:
+    """Ordered by rowid (insertion order), so the fixed seed order from
+    TARGET_CLASSES is preserved and user-added classes append at the end -
+    this is the order the Classify page's class buttons render in."""
+    with get_conn() as conn:
+        rows = conn.execute("SELECT class_name FROM class_budget ORDER BY rowid").fetchall()
+        return [r["class_name"] for r in rows]
+
+
+def add_class(name: str):
+    with get_conn() as conn:
+        existing_max = conn.execute("SELECT MAX(target_count) AS m FROM class_budget").fetchone()["m"] or 0
+        conn.execute(
+            "INSERT INTO class_budget (class_name, target_count, current_count) VALUES (?, ?, 0)",
+            (name, existing_max),
+        )
+
+
+def delete_class(name: str):
+    with get_conn() as conn:
+        conn.execute("DELETE FROM class_model_contrib WHERE class_name = ?", (name,))
+        conn.execute("DELETE FROM class_budget WHERE class_name = ?", (name,))
+
 
 def set_all_class_targets(target: int):
     with get_conn() as conn:
@@ -344,6 +433,54 @@ def reconcile_class_counts(label_rows: list[dict]) -> dict[str, int]:
                 (cls, model_id, count),
             )
     return counts_by_class
+
+
+# ------------------------------------------------------- feature cache ----
+
+def get_feature_cache_row(model_id: int, global_id: str):
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM element_feature_cache WHERE model_id = ? AND global_id = ?",
+            (model_id, global_id),
+        ).fetchone()
+        return dict(row) if row else None
+
+
+def put_feature_cache_row(model_id: int, global_id: str, tabular_json: str, mesh_npz_path: str):
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO element_feature_cache (model_id, global_id, tabular_json, mesh_npz_path, extracted_at) "
+            "VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT(model_id, global_id) DO UPDATE SET "
+            "tabular_json = excluded.tabular_json, mesh_npz_path = excluded.mesh_npz_path, "
+            "extracted_at = excluded.extracted_at",
+            (model_id, global_id, tabular_json, mesh_npz_path, now_iso()),
+        )
+
+
+def count_feature_cache(model_id: int) -> int:
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) AS n FROM element_feature_cache WHERE model_id = ?", (model_id,)
+        ).fetchone()
+        return row["n"]
+
+
+def mark_model_cache_complete(model_id: int) -> None:
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO model_cache_status (model_id, completed_at) VALUES (?, ?) "
+            "ON CONFLICT(model_id) DO UPDATE SET completed_at = excluded.completed_at",
+            (model_id, now_iso()),
+        )
+
+
+def is_model_cache_complete(model_id: int) -> bool:
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT 1 FROM model_cache_status WHERE model_id = ?", (model_id,)
+        ).fetchone()
+        return row is not None
 
 
 def unrecord_classification(model_id: int, global_id: str, class_name: str):

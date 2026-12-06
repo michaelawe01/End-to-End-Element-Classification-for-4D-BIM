@@ -6,7 +6,7 @@ interface Props {
 
 export const GROUPS: { title: string; keys: string[] }[] = [
   {
-    title: "1. Geometry (exact)",
+    title: "Geometry (exact)",
     keys: [
       "geom_vertex_count",
       "geom_edge_count",
@@ -28,7 +28,7 @@ export const GROUPS: { title: string; keys: string[] }[] = [
     ],
   },
   {
-    title: "2. Quantities",
+    title: "Quantities",
     keys: [
       "qto_length",
       "qto_width",
@@ -42,27 +42,27 @@ export const GROUPS: { title: string; keys: string[] }[] = [
     ],
   },
   {
-    title: "3. Properties / material",
+    title: "Properties / material",
     keys: ["material_name", "material_names", "material_layer_count", "material_total_thickness", "psets_json"],
   },
   {
-    title: "4. Hierarchy",
+    title: "Hierarchy",
     keys: ["storey_name", "building_name", "site_name", "index_in_storey", "storey_elevation", "relative_elevation_in_storey"],
   },
   {
-    title: "5. Relationships",
+    title: "Relationships",
     keys: ["fills_opening", "has_openings", "opening_count", "connection_count"],
   },
   {
-    title: "6. Location",
+    title: "Location",
     keys: ["elevation_above_ground", "envelope_fraction_x", "envelope_fraction_y", "envelope_fraction_z"],
   },
   {
-    title: "7. Category",
+    title: "Category",
     keys: ["ifc_class", "predefined_type", "object_type", "name"],
   },
   {
-    title: "8. Fine geometry (sampled)",
+    title: "Fine geometry (sampled)",
     keys: ["fine_geom_sampled_faces"],
   },
 ];

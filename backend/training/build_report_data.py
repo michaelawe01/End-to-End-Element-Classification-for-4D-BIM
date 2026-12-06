@@ -36,6 +36,7 @@ def main():
     data["flops_estimate"] = load("flops_estimate.json", required=False)
     data["training_cost"] = load("training_cost.json", required=False)
     data["gpu_comparison"] = load("gpu_comparison.json", required=False)
+    data["hp_instance_comparison"] = load("hp_instance_comparison.json", required=False)
 
     OUT_PATH.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     print(f"Wrote {OUT_PATH} ({OUT_PATH.stat().st_size / 1024:.1f} KB)")

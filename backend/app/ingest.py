@@ -60,5 +60,12 @@ def ensure_session_loaded(model_row: dict) -> session.ModelSession:
     existing = session.get_session(model_row["id"])
     if existing is not None:
         return existing
-    ifc_file = ifcopenshell.open(model_row["path"])
-    return session.register_session(model_row["id"], ifc_file, model_row["path"])
+    path = Path(model_row["path"])
+    if not path.exists():
+        # The DB record survives independently of the file on disk - this
+        # happens if the .ifc was deleted/moved outside the app (manually,
+        # or by an external cleanup) without going through DELETE
+        # /api/models/{id}, which would have removed both together.
+        raise FileNotFoundError(f"Model file is missing from disk: {path}")
+    ifc_file = ifcopenshell.open(str(path))
+    return session.register_session(model_row["id"], ifc_file, str(path))

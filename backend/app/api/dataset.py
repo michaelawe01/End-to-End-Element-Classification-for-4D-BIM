@@ -1,16 +1,52 @@
 from fastapi import APIRouter, HTTPException, Query
 
-from app import db, ingest, storage
-from app.config import TARGET_CLASSES, MIN_MODELS_PER_CLASS
+from app import db, feature_cache, ingest, merge, storage, training_runner
+from app.config import MIN_MODELS_PER_CLASS
 from app.extraction import extract_all
-from app.schemas import ClassifyIn, DatasetConfigIn, SettingsIn
+from app.schemas import ClassCreateIn, ClassifyIn, DatasetConfigIn, MergeClassifyIn, SettingsIn
 
 router = APIRouter(prefix="/api/dataset", tags=["dataset"])
 
 
 @router.get("/classes")
 def classes():
-    return {"classes": TARGET_CLASSES, "min_models_per_class": MIN_MODELS_PER_CLASS}
+    return {"classes": db.list_class_names(), "min_models_per_class": MIN_MODELS_PER_CLASS}
+
+
+@router.post("/classes")
+def create_class(body: ClassCreateIn):
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(400, "Class name cannot be blank")
+    if name in db.list_class_names():
+        raise HTTPException(400, f"Class '{name}' already exists")
+    db.add_class(name)
+    return {"classes": db.list_class_names(), "budgets": db.get_class_budgets()}
+
+
+@router.delete("/classes/{name}")
+def remove_class(name: str, force: bool = Query(False)):
+    if name not in db.list_class_names():
+        raise HTTPException(404, f"Unknown class '{name}'")
+    existing_labels = [r for r in storage.list_labels() if r.get("label") == name]
+    if existing_labels and not force:
+        raise HTTPException(
+            409,
+            f"'{name}' is still assigned to {len(existing_labels)} labeled element(s). "
+            f"Pass force=true to delete it anyway (this also removes those classifications, "
+            f"clearing those elements back to unlabeled so they can be reclassified).",
+        )
+
+    for record in existing_labels:
+        deleted = storage.delete_label(record["key"])
+        if deleted:
+            model_id = deleted.get("model_id")
+            global_id = deleted.get("global_id")
+            if model_id is not None and global_id:
+                db.clear_label(model_id, global_id)
+
+    db.delete_class(name)
+    return {"classes": db.list_class_names(), "budgets": db.get_class_budgets()}
 
 
 @router.post("/config")
@@ -57,7 +93,7 @@ def update_settings(body: SettingsIn):
 
 @router.post("/classify")
 def classify(body: ClassifyIn):
-    if body.label not in TARGET_CLASSES:
+    if body.label not in db.list_class_names():
         raise HTTPException(400, f"Unknown class '{body.label}'")
 
     model = db.get_model(body.model_id)
@@ -67,17 +103,31 @@ def classify(body: ClassifyIn):
     row = db.get_element_row(body.model_id, body.global_id)
     if not row:
         raise HTTPException(404, "Element not found in this model")
+    if row.get("merged_into_key"):
+        raise HTTPException(
+            409,
+            "This element was consumed by a merge and can't be classified on its own - "
+            "its geometry is already part of a merged record.",
+        )
 
     ok, reason = db.can_classify(body.label, body.model_id)
     if not ok:
         raise HTTPException(409, reason)
 
-    model_session = ingest.ensure_session_loaded(model)
-    element = model_session.get_element(body.global_id)
-    if element is None:
-        raise HTTPException(404, "Element not found in parsed IFC file")
-
-    result = extract_all(model_session.ifc_file, element, context=model_session.context, shape=model_session.get_shape(element))
+    # Cache hit: classify this element without opening the source IFC file at
+    # all - the common case once the model's background warm pass has run.
+    cached = feature_cache.get(body.model_id, body.global_id)
+    if cached is not None:
+        result = cached
+    else:
+        try:
+            model_session = ingest.ensure_session_loaded(model)
+        except FileNotFoundError as e:
+            raise HTTPException(404, str(e))
+        element = model_session.get_element(body.global_id)
+        if element is None:
+            raise HTTPException(404, "Element not found in parsed IFC file")
+        result = extract_all(model_session.ifc_file, element, context=model_session.context, shape=model_session.get_shape(element))
     tabular = result["tabular"]
     tabular["label"] = body.label
 
@@ -96,9 +146,93 @@ def classify(body: ClassifyIn):
     return {"ok": True, "budgets": db.get_class_budgets()}
 
 
+@router.post("/classify-merged")
+def classify_merged(body: MergeClassifyIn):
+    """Combines several elements' geometry into one synthetic entity and
+    classifies it as a single record - for fragments that together
+    represent one physical component (see app/merge.py). The constituent
+    elements are marked consumed (merged_into_key) so they can't also be
+    classified individually, which would double-count the same geometry."""
+    if body.label not in db.list_class_names():
+        raise HTTPException(400, f"Unknown class '{body.label}'")
+    if len(body.global_ids) < 2:
+        raise HTTPException(400, "Merging requires at least 2 elements")
+
+    model = db.get_model(body.model_id)
+    if not model:
+        raise HTTPException(404, "Model not found")
+
+    rows = []
+    for gid in body.global_ids:
+        row = db.get_element_row(body.model_id, gid)
+        if not row:
+            raise HTTPException(404, f"Element not found in this model: {gid}")
+        if row.get("merged_into_key"):
+            raise HTTPException(409, f"Element {gid} was already consumed by a previous merge")
+        rows.append(row)
+
+    ok, reason = db.can_classify(body.label, body.model_id)
+    if not ok:
+        raise HTTPException(409, reason)
+
+    try:
+        model_session = ingest.ensure_session_loaded(model)
+    except FileNotFoundError as e:
+        model_session = None  # cache-only path still works if every element is already cached
+        session_error = e
+    else:
+        session_error = None
+
+    parts = []
+    for gid in body.global_ids:
+        cached = feature_cache.get(body.model_id, gid)
+        if cached is not None:
+            parts.append(cached)
+            continue
+        if model_session is None:
+            raise HTTPException(404, str(session_error))
+        element = model_session.get_element(gid)
+        if element is None:
+            raise HTTPException(404, f"Element not found in parsed IFC file: {gid}")
+        parts.append(
+            extract_all(model_session.ifc_file, element, context=model_session.context, shape=model_session.get_shape(element))
+        )
+
+    merged = merge.merge_elements(parts, body.global_ids)
+    merged_key_id = merge.merged_global_id(body.global_ids)
+    tabular = merged["tabular"]
+    tabular["label"] = body.label
+
+    npz_path = storage.write_geometry_npz(model["filename"], merged_key_id, merged["geometry_arrays"])
+    storage.append_label_record(
+        body.model_id, model["filename"], merged_key_id, body.label, tabular, npz_path
+    )
+    db.mark_elements_merged(body.model_id, body.global_ids, merged_key_id)
+    db.record_classification(body.model_id, merged_key_id, body.label)
+
+    return {"ok": True, "merged_key": merged_key_id, "budgets": db.get_class_budgets()}
+
+
 @router.post("/export")
 def export():
     return storage.export_dataset_parquet()
+
+
+@router.post("/retrain")
+def retrain():
+    """Kicks off scripts/retrain_all.py in the background (a full retrain
+    takes minutes, not something to run synchronously in a request) against
+    whatever classes/labeled data currently exist. Returns immediately -
+    poll /retrain/status for progress."""
+    try:
+        return training_runner.start_retrain()
+    except RuntimeError as e:
+        raise HTTPException(409, str(e))
+
+
+@router.get("/retrain/status")
+def retrain_status():
+    return training_runner.get_status()
 
 
 @router.get("/labels")

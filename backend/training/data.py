@@ -24,9 +24,13 @@ storey naming conventions vary wildly by authoring tool/project). Tokenizing
 them would mostly memorize per-project noise rather than learn anything that
 transfers to a new IFC file. storey_name's actually useful signal (which
 physical level, how storeys are ordered) is already captured far more
-robustly by the numeric storey_elevation/index_in_storey/
-relative_elevation_in_storey columns plus the storey_ordinal extracted below
-- those generalize across projects; the raw name doesn't.
+robustly by the numeric storey_elevation/relative_elevation_in_storey
+columns plus the storey_ordinal extracted below - those generalize across
+projects; the raw name doesn't. (index_in_storey, a per-storey ordinal
+position among that storey's own elements, used to be in this list too -
+removed as a feature: it's a side effect of IFC authoring/export order
+within a storey, not a physical property of the element, so it was closer
+to incidental noise than signal.)
 
 === What's included that wasn't before ===
 
@@ -63,6 +67,8 @@ import pandas as pd
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import LabelEncoder, StandardScaler
 
+from app.config import DATASET_DIR
+
 NUMERIC_COLS = [
     "geom_vertex_count", "geom_edge_count", "geom_face_count", "geom_surface_area", "geom_volume",
     "geom_obb_length", "geom_obb_width", "geom_obb_height",
@@ -71,7 +77,7 @@ NUMERIC_COLS = [
     "qto_length", "qto_width", "qto_height", "qto_depth",
     "qto_gross_area", "qto_net_area", "qto_gross_volume", "qto_net_volume", "qto_perimeter",
     "material_layer_count", "material_total_thickness",
-    "index_in_storey", "storey_elevation", "relative_elevation_in_storey",
+    "storey_elevation", "relative_elevation_in_storey",
     "opening_count", "connection_count",
     "elevation_above_ground", "envelope_fraction_x", "envelope_fraction_y", "envelope_fraction_z",
     "fine_geom_sampled_faces",
@@ -106,10 +112,30 @@ PSET_NUMERIC_KEYS = [
 ]
 PSET_MIN_OCCURRENCES = 10  # documented provenance of the lists above
 
-CLASS_NAMES = [
+_CLASS_NAMES_PATH = DATASET_DIR / "training" / "class_names.json"
+_FALLBACK_CLASS_NAMES = [
     "Beam", "Column", "Door", "Furniture", "Girder", "Pile", "Pile cap",
     "Roof", "Slab", "Stairs", "Wall", "Window",
 ]
+
+
+def _load_class_names() -> list[str]:
+    """The class list a training run actually used (written by
+    scripts/prepare_training_set.py, already alphabetically sorted - see
+    that script's compute_qualifying_classes()). Falls back to the old
+    hardcoded list only if no run has ever written the file yet (e.g. a
+    fresh checkout before scripts/prepare_training_set.py has run once)."""
+    if _CLASS_NAMES_PATH.exists():
+        return json.loads(_CLASS_NAMES_PATH.read_text())
+    print(
+        f"WARNING: {_CLASS_NAMES_PATH} not found - falling back to the hardcoded "
+        f"default class list. Run scripts/prepare_training_set.py to generate it "
+        f"from the live dataset."
+    )
+    return list(_FALLBACK_CLASS_NAMES)
+
+
+CLASS_NAMES = _load_class_names()
 
 _STOREY_ORDINAL_RE = re.compile(r"-?\d+")
 

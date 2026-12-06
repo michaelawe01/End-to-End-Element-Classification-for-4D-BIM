@@ -168,8 +168,8 @@ def _classify_orientation(axes: np.ndarray, extents: np.ndarray) -> dict[str, An
     return {"geom_shape_type": shape_type, "geom_orientation": orientation}
 
 
-def extract_geometry(shape) -> tuple[dict[str, Any], dict[str, Any]]:
-    tabular: dict[str, Any] = {
+def _empty_geometry_tabular() -> dict[str, Any]:
+    return {
         "geom_vertex_count": None,
         "geom_edge_count": None,
         "geom_face_count": None,
@@ -188,16 +188,33 @@ def extract_geometry(shape) -> tuple[dict[str, Any], dict[str, Any]]:
         "geom_shape_type": None,
         "geom_orientation": None,
     }
+
+
+def extract_geometry(shape) -> tuple[dict[str, Any], dict[str, Any]]:
+    if shape is None:
+        return _empty_geometry_tabular(), {}
+    try:
+        verts, faces, normals = _mesh_arrays(shape)
+    except Exception:
+        return _empty_geometry_tabular(), {}
+    return extract_geometry_from_arrays(verts, faces, normals)
+
+
+def extract_geometry_from_arrays(
+    verts: np.ndarray, faces: np.ndarray, normals: np.ndarray
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Same derivation as extract_geometry(shape), starting directly from
+    mesh arrays instead of a live ifcopenshell shape. Used both by
+    extract_geometry() above and by app/merge.py, which combines several
+    elements' arrays into one synthetic mesh with no single underlying
+    shape to call create_shape() on."""
+    tabular = _empty_geometry_tabular()
     arrays: dict[str, Any] = {}
 
-    if shape is None:
+    if verts.shape[0] == 0 or faces.shape[0] == 0:
         return tabular, arrays
 
     try:
-        verts, faces, normals = _mesh_arrays(shape)
-        if verts.shape[0] == 0 or faces.shape[0] == 0:
-            return tabular, arrays
-
         areas, face_normals, face_centers = _triangle_areas_and_normals(verts, faces)
         is_watertight = _is_watertight(faces)
 

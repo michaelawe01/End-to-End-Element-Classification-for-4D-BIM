@@ -13,6 +13,10 @@ export interface ModelSummary {
   geometry_warm: boolean;
   geometry_warm_progress: number;
   geometry_warm_total: number;
+  // True only while a warm pass is actively running right now - distinct
+  // from geometry_warm (which stays false for any model that's simply never
+  // been opened yet, since warming is lazy/on-demand, not eager at upload).
+  geometry_warming: boolean;
 }
 
 export interface ElementRow {
@@ -69,6 +73,9 @@ export interface ElementDetail {
   model_id: number;
   global_id: string;
   label: string | null;
+  // Set to the merged record's key if this element was consumed by a merge
+  // (see app/merge.py) - it can't be classified on its own anymore.
+  merged_into?: string | null;
   features: ElementFeatures;
   mesh: ElementMesh;
 }

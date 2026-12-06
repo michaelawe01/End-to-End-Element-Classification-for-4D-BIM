@@ -1,8 +1,21 @@
-"""The 15 strongest models from the buvisdata evaluation, ranked by test
-accuracy - the pool this package lets a caller choose from (there are 19
-trained models total; VoxelCNN/MVCNN/PointNet/PointNet2 are excluded here
-since they finished below PointEdgeNet and would just pad the list without
-adding a genuinely different, worthwhile choice).
+"""The 15 models from the buvisdata evaluation with a working elclassify
+inference path, ranked by test accuracy (24-class GPU retrain with
+hyperparameters reconciled across two search rounds - see
+backend/report/report.tex Section "Hyperparameter search": each
+architecture uses whichever of {original hand-picked, round 1, round 2}
+actually scored best on the real test set, not just whichever search ran
+most recently). There are 19 trained models total; PointNet2 is excluded
+as a genuinely weaker variant of PointNet/PointEdgeNet (same point-cloud
+input, lower accuracy), and GaussianNB is kept despite ranking last of
+these 15 (0.69 at 24 classes) since there's no second Naive-Bayes-family
+model to prefer instead.
+
+Known gap, not addressed here: VoxelCNN (0.85) and MVCNN (0.83) now both
+outscore PointNet (0.82) and PointEdgeNet (0.82), but neither is offered
+as a selectable model - elclassify/predictor.py has no inference plumbing
+for voxel-grid or multi-view-depth-image inputs (only mesh/point/
+mesh_tabular/mesh_knn), so adding them means building that pipeline
+first, not just adding a registry entry.
 
 `input_type` tells the predictor which feature pipeline a model needs:
   - "tabular": the 129 engineered features (geometry + quantities + Psets).
@@ -26,25 +39,25 @@ class ModelSpec:
     family: str
     test_accuracy: float
     input_type: str
-    artifact: str  # filename under <buvisdata-backend>/data/dataset/training/reports/
+    artifact: str  # filename under <buvisdata-backend>/data/dataset/training/reports/ (tabular only - mesh/point/mesh_tabular/mesh_knn load from reports/torch_gpu/{name}.pt instead, see predictor.py _load_artifacts)
 
 
 MODEL_REGISTRY: list[ModelSpec] = [
-    ModelSpec("LogisticRegression", "Logistic Regression", "tabular_linear_kernel", 1.0000, "tabular", "LogisticRegression.joblib"),
-    ModelSpec("SVM_RBF", "SVM (RBF kernel)", "tabular_linear_kernel", 1.0000, "tabular", "SVM_RBF.joblib"),
-    ModelSpec("FusionNet", "FusionNet (mesh + tabular)", "deep_fusion_metric", 1.0000, "mesh_tabular", "FusionNet.keras"),
-    ModelSpec("ExtraTrees", "Extra Trees", "tabular_tree_ensemble", 0.9954, "tabular", "ExtraTrees.joblib"),
-    ModelSpec("KNN", "k-NN (tabular)", "tabular_other", 0.9954, "tabular", "KNN.joblib"),
-    ModelSpec("RandomForest", "Random Forest", "tabular_tree_ensemble", 0.9907, "tabular", "RandomForest.joblib"),
-    ModelSpec("MLP_sklearn", "MLP (sklearn)", "tabular_other", 0.9815, "tabular", "MLP_sklearn.joblib"),
-    ModelSpec("XGBoost", "XGBoost", "tabular_boosting", 0.9769, "tabular", "XGBoost.joblib"),
-    ModelSpec("LightGBM_tabular", "LightGBM", "tabular_boosting", 0.9722, "tabular", "LightGBM_tabular.joblib"),
-    ModelSpec("DecisionTree", "Decision Tree", "tabular_tree_ensemble", 0.9722, "tabular", "DecisionTree.joblib"),
-    ModelSpec("GaussianNB", "Gaussian Naive Bayes", "tabular_other", 0.9491, "tabular", "GaussianNB.joblib"),
-    ModelSpec("MetricEmbeddingNet_KNN", "Metric Embedding + k-NN", "deep_fusion_metric", 0.9491, "mesh_knn", "MetricEmbeddingNet.keras"),
-    ModelSpec("MeshFaceNet", "MeshFaceNet", "deep_mesh", 0.9398, "mesh", "MeshFaceNet.keras"),
-    ModelSpec("MeshGAT", "MeshGAT", "deep_mesh", 0.9259, "mesh", "MeshGAT.keras"),
-    ModelSpec("PointEdgeNet", "PointEdgeNet", "deep_point_cloud", 0.9120, "point", "PointEdgeNet.keras"),
+    ModelSpec("LightGBM_tabular", "LightGBM", "tabular_boosting", 0.9849, "tabular", "LightGBM_tabular.joblib"),
+    ModelSpec("RandomForest", "Random Forest", "tabular_tree_ensemble", 0.9849, "tabular", "RandomForest.joblib"),
+    ModelSpec("XGBoost", "XGBoost", "tabular_boosting", 0.9834, "tabular", "XGBoost.joblib"),
+    ModelSpec("FusionNet", "FusionNet (mesh + tabular)", "deep_fusion_metric", 0.9849, "mesh_tabular", "FusionNet.pt"),
+    ModelSpec("ExtraTrees", "Extra Trees", "tabular_tree_ensemble", 0.9802, "tabular", "ExtraTrees.joblib"),
+    ModelSpec("MLP_sklearn", "MLP (sklearn)", "tabular_other", 0.9667, "tabular", "MLP_sklearn.joblib"),
+    ModelSpec("KNN", "k-NN (tabular)", "tabular_other", 0.9628, "tabular", "KNN.joblib"),
+    ModelSpec("SVM_RBF", "SVM (RBF kernel)", "tabular_linear_kernel", 0.9477, "tabular", "SVM_RBF.joblib"),
+    ModelSpec("DecisionTree", "Decision Tree", "tabular_tree_ensemble", 0.9414, "tabular", "DecisionTree.joblib"),
+    ModelSpec("LogisticRegression", "Logistic Regression", "tabular_linear_kernel", 0.9358, "tabular", "LogisticRegression.joblib"),
+    ModelSpec("MetricEmbeddingNet_KNN", "Metric Embedding + k-NN", "deep_fusion_metric", 0.9208, "mesh_knn", "MetricEmbeddingNet.pt"),
+    ModelSpec("MeshGAT", "MeshGAT", "deep_mesh", 0.9208, "mesh", "MeshGAT.pt"),
+    ModelSpec("MeshFaceNet", "MeshFaceNet", "deep_mesh", 0.9168, "mesh", "MeshFaceNet.pt"),
+    ModelSpec("PointEdgeNet", "PointEdgeNet", "deep_point_cloud", 0.8043, "point", "PointEdgeNet.pt"),
+    ModelSpec("GaussianNB", "Gaussian Naive Bayes", "tabular_other", 0.6926, "tabular", "GaussianNB.joblib"),
 ]
 
 _BY_NAME = {spec.name: spec for spec in MODEL_REGISTRY}

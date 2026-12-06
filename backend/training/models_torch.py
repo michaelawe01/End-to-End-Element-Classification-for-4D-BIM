@@ -9,7 +9,7 @@ Built because PyTorch's CUDA build has working GPU access on this machine
 (Google dropped Windows GPU builds starting at TF 2.11, and the one
 workaround - the DirectML plugin - is no longer published and never
 supported this project's TF version anyway). The Keras versions remain
-the ones backing buvisdata/Elclassify; these are for GPU-accelerated
+the ones backing BuvisDataExtractor/Elclassify; these are for GPU-accelerated
 training and a direct CPU-vs-GPU cost comparison.
 """
 from __future__ import annotations

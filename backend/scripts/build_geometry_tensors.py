@@ -31,8 +31,10 @@ from sklearn.model_selection import train_test_split
 from app import storage
 from app.config import DATASET_DIR
 
-N_POINTS = 512  # DGCNN's dynamic kNN graph is O(N^2); 512 keeps CPU training tractable
-N_FACES = 512  # 2048 made MeshFaceNet's per-epoch cost impractical on CPU; median element has ~108 faces anyway
+N_POINTS = 512  # Tested 1024 (see backend/report/report.tex "Resolution experiment"): memory-safe (~5.4GB
+# peak) but only improved 2 of 3 point-cloud architectures, by 0.4-0.7 points, at ~2x training time. Reverted.
+N_FACES = 512  # Tested 2048: memory-safe (~5.5GB peak, faces scale O(N) not O(N^2) like points) but only
+# improved 1 of 4 face-input architectures, by 0.4 points, at ~4-5x training time. Reverted - not worth it.
 OUT_DIR = DATASET_DIR / "training" / "tensors"
 MANIFEST_PATH = DATASET_DIR / "training" / "manifest.json"
 SEED = 42
@@ -98,7 +100,11 @@ def build_mesh_tensor(verts: np.ndarray, faces: np.ndarray, rng: np.random.Gener
     m = faces.shape[0]
 
     if m > N_FACES:
-        probs = areas / areas.sum() if areas.sum() > 0 else None
+        # Area-weighted sampling needs at least N_FACES nonzero-probability
+        # faces to pick from without replacement - meshes with lots of
+        # degenerate (zero-area) triangles fall back to uniform sampling.
+        nonzero = np.count_nonzero(areas)
+        probs = areas / areas.sum() if areas.sum() > 0 and nonzero >= N_FACES else None
         keep = rng.choice(m, size=N_FACES, replace=False, p=probs)
         faces_kept = faces[keep]
         centers, corners, normals = centers[keep], corners[keep], normals[keep]
@@ -133,6 +139,9 @@ def main():
         for i in idxs:
             entry = manifest[i]
             mesh = storage.load_mesh_arrays(entry["geometry_npz_path"])
+            if "verts" not in mesh or "faces" not in mesh:
+                print(f"SKIP (empty/missing npz, no verts or faces stored): {entry['key']}")
+                continue
             verts = np.array(mesh["verts"], dtype=np.float64)
             faces = np.array(mesh["faces"], dtype=np.int64)
             if verts.shape[0] == 0 or faces.shape[0] == 0:

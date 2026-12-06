@@ -80,6 +80,18 @@ export const api = {
     return request(`/api/dataset/classes`);
   },
 
+  addClass(name: string): Promise<{ classes: string[]; budgets: DatasetStatus["budgets"] }> {
+    return request(`/api/dataset/classes`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+  },
+
+  deleteClass(name: string, force = false): Promise<{ classes: string[]; budgets: DatasetStatus["budgets"] }> {
+    return request(`/api/dataset/classes/${encodeURIComponent(name)}?force=${force}`, { method: "DELETE" });
+  },
+
   configureDataset(targetPerClass: number): Promise<DatasetStatus["budgets"]> {
     return request(`/api/dataset/config`, {
       method: "POST",
@@ -104,6 +116,13 @@ export const api = {
     });
   },
 
+  // Recomputes every class's current_count/distinct_models directly from
+  // the actual label records, correcting any drift the incremental
+  // per-classify counter picked up (e.g. from a double-submitted request).
+  reconcile(): Promise<{ counts: Record<string, number>; budgets: DatasetStatus["budgets"] }> {
+    return request(`/api/dataset/reconcile`, { method: "POST" });
+  },
+
   classify(
     modelId: number,
     globalId: string,
@@ -113,6 +132,18 @@ export const api = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ model_id: modelId, global_id: globalId, label }),
+    });
+  },
+
+  classifyMerged(
+    modelId: number,
+    globalIds: string[],
+    label: string
+  ): Promise<{ ok: boolean; merged_key: string; budgets: DatasetStatus["budgets"] }> {
+    return request(`/api/dataset/classify-merged`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model_id: modelId, global_ids: globalIds, label }),
     });
   },
 

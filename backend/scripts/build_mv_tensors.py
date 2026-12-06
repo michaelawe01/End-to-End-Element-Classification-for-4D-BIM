@@ -122,6 +122,9 @@ def main():
         for key in key_set:
             entry = by_key[key]
             mesh = storage.load_mesh_arrays(entry["geometry_npz_path"])
+            if "verts" not in mesh or "faces" not in mesh:
+                print(f"SKIP (empty/missing npz, no verts or faces stored): {key}")
+                continue
             verts = np.array(mesh["verts"], dtype=np.float64)
             faces = np.array(mesh["faces"], dtype=np.int64)
             if verts.shape[0] == 0 or faces.shape[0] == 0:

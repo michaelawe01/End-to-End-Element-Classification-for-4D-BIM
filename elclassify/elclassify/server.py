@@ -160,7 +160,11 @@ def _run_predict_job(job_id: str, model: str, tmp_path: Path) -> None:
 def predict_start(model: str, file: UploadFile = File(...)):
     try:
         _get_classifier(model)  # fail fast on an unknown model name, before spawning the thread
-    except ValueError as exc:
+    except (ValueError, RuntimeError) as exc:
+        # ValueError: unknown model name. RuntimeError: a known model whose
+        # saved artifact was trained on a class list that no longer matches
+        # the live one (see predictor.BuvisClassifier._check_class_list_matches_training) -
+        # needs a retrain, not a crash.
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     tmp_path = _save_upload(file)
@@ -203,7 +207,7 @@ def predict_status(job_id: str):
 def predict(model: str, file: UploadFile = File(...)):
     try:
         clf = _get_classifier(model)
-    except ValueError as exc:
+    except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     tmp_path = _save_upload(file)
@@ -220,7 +224,7 @@ def predict(model: str, file: UploadFile = File(...)):
 def predict_class(model: str, target_class: str, file: UploadFile = File(...)):
     try:
         clf = _get_classifier(model)
-    except ValueError as exc:
+    except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     tmp_path = _save_upload(file)

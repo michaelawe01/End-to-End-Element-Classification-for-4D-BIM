@@ -43,3 +43,622 @@ nekeys.sty)
 ds.sty
 (C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/generic/infwarerr\infwarerr
 .sty)))
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/hycolor\hycolor.sty)
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/hyperref\nameref.sty
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/refcount\refcount.sty
+)
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/generic/gettitlestring\gett
+itlestring.sty
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/kvoptions\kvoptions.s
+ty)))
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/etoolbox\etoolbox.sty
+)
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/generic/stringenc\stringenc
+.sty)
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/hyperref\pd1enc.def)
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/generic/intcalc\intcalc.sty
+) (C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/hyperref\puenc.def)
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/url\url.sty)
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/generic/bitset\bitset.sty
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/generic/bigintcalc\bigintca
+lc.sty)))
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/hyperref\hpdftex.def
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/rerunfilecheck\rerunf
+ilecheck.sty
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/generic/uniquecounter\uniqu
+ecounter.sty)))
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/enumitem\enumitem.sty
+) (C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/amsmath\amsmath.sty
+For additional information on amsmath, use the `?' option.
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/amsmath\amstext.sty
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/amsmath\amsgen.sty))
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/amsmath\amsbsy.sty)
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/amsmath\amsopn.sty))
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/caption\caption.sty
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/caption\caption3.sty)
+
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/caption\ltcaption.sty
+)) (C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/float\float.sty)
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/l3backend\l3backend-p
+dftex.def) (report.aux)
+*geometry* driver: auto-detecting
+*geometry* detected driver: pdftex
+
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/context/base/mkii\supp-pdf.
+mkii
+[Loading MPS to PDF converter (version 2006.09.02).]
+)
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/epstopdf-pkg\epstopdf
+-base.sty
+(C:\Users\Michael\AppData\Local\Programs\MiKTeX\tex/latex/00miktex\epstopdf-sys
+.cfg)) (report.out) (report.out) (report.toc [1{C:/Users/Michael/AppData/Local/
+MiKTeX/fonts/map/pdftex/pdftex.map}]) [2] (tables/class_balance.tex
+ignored error: Infinite glue shrinkage found in box being split [3 <./figures/0
+1_class_balance.png>]) [4] (tables/results.tex
+Overfull \hbox (37.34232pt too wide) in alignment at lines 1--5
+ [] [] [] [] [] [] [] [] 
+
+Overfull \hbox (37.34232pt too wide) in alignment at lines 5--26
+ [] [] [] [] [] [] [] [] 
+ignored error: Infinite glue shrinkage found in box being split [5 <./figures/0
+2_leaderboard.png>]) [6 <./figures/03_roc_pr_curves.png>] [7 <./figures/04_f1_h
+eatmap.png> <./figures/05_confusion_matrices.png>] [8 <./figures/06_correlation
+_and_importance.png> <./figures/07_leak_diagnostic.png>] [9 <./figures/08_learn
+ing_curve.png> <./figures/09_agreement_disagreement.png>] [10 <./figures/10_cal
+ibration_curve.png>] [11 <./figures/11_tsne.png> <./figures/12_box_plots.png>]
+(tables/complexity.tex) [12 <./figures/13_complexity_scatter.png>]
+(tables/latency.tex
+ignored error: Infinite glue shrinkage found in box being split [13 <./figures/
+14_inference_latency.png>]) (tables/training_cost.tex
+ignored error: Infinite glue shrinkage found in box being split [14 <./figures/
+15_training_cost.png>]) [15] (tables/calibration.tex) [16] [17 <./figures/16_pe
+rmutation_and_shap.png>] (tables/robustness.tex) [18 <./figures/17_robustness.p
+ng>] [19] (tables/documentation.tex
+Underfull \hbox (badness 10000) in paragraph at lines 6--6
+[]|\OT1/cmr/m/n/10 n[]estimators=300,
+
+Underfull \hbox (badness 10000) in paragraph at lines 6--6
+\OT1/cmr/m/n/10 learn-ing[]rate=0.05,
+
+Underfull \hbox (badness 10000) in paragraph at lines 6--6
+\OT1/cmr/m/n/10 num[]leaves=15,
+
+Underfull \hbox (badness 10000) in paragraph at lines 6--6
+\OT1/cmr/m/n/10 min[]child[]samples=5,
+
+Underfull \hbox (badness 7907) in paragraph at lines 6--6
+[]|\OT1/cmr/m/n/10 129 en-gi-neered tab-u-lar
+
+Underfull \hbox (badness 10000) in paragraph at lines 6--6
+\OT1/cmr/m/n/10 fea-tures (ge-om-e-try +
+
+Underfull \hbox (badness 10000) in paragraph at lines 6--6
+\OT1/cmr/m/n/10 quan-ti-ties + ex-panded
+
+Underfull \hbox (badness 10000) in paragraph at lines 7--7
+[]|\OT1/cmr/bx/n/10 Random
+
+Underfull \hbox (badness 10000) in paragraph at lines 7--7
+[]|\OT1/cmr/m/n/10 n[]estimators=300,
+
+Underfull \hbox (badness 10000) in paragraph at lines 7--7
+\OT1/cmr/m/n/10 max[]depth=None,
+
+Underfull \hbox (badness 10000) in paragraph at lines 7--7
+\OT1/cmr/m/n/10 min[]samples[]leaf=2,
+
+Underfull \hbox (badness 10000) in paragraph at lines 7--7
+\OT1/cmr/m/n/10 n[]jobs=-1, ran-
+
+Underfull \hbox (badness 10000) in paragraph at lines 8--8
+[]|\OT1/cmr/m/n/10 Our own ar-chi-tec-ture (not
+
+Underfull \hbox (badness 10000) in paragraph at lines 8--8
+\OT1/cmr/m/n/10 in ei-ther ref-er-ence pa-per):
+
+Underfull \hbox (badness 10000) in paragraph at lines 8--8
+\OT1/cmr/m/n/10 con-cate-nates a Mesh-FaceNet
+
+Underfull \hbox (badness 10000) in paragraph at lines 8--8
+\OT1/cmr/m/n/10 engineered-feature em-bed-ding,
+
+Underfull \hbox (badness 10000) in paragraph at lines 8--8
+[]|\OT1/cmr/m/n/10 epochs=50,
+
+Underfull \hbox (badness 10000) in paragraph at lines 8--8
+\OT1/cmr/m/n/10 batch[]size=32, op-ti-
+
+Underfull \hbox (badness 10000) in paragraph at lines 8--8
+\OT1/cmr/m/n/10 mizer=Adam(0.001),
+
+Overfull \hbox (8.75038pt too wide) in paragraph at lines 8--8
+\OT1/cmr/m/n/10 early[]stopping[]patience=10,
+
+Underfull \hbox (badness 10000) in paragraph at lines 8--8
+\OT1/cmr/m/n/10 re-
+
+Overfull \hbox (22.8782pt too wide) in paragraph at lines 8--8
+\OT1/cmr/m/n/10 duce[]lr[]on[]plateau=factor=0.5,
+
+Underfull \hbox (badness 1286) in paragraph at lines 8--8
+[]|\OT1/cmr/m/n/10 512-face mesh ten-sor +
+
+Underfull \hbox (badness 10000) in paragraph at lines 9--9
+\OT1/cmr/m/n/10 im-ple-men-ta-tion with dif-fer-
+
+Underfull \hbox (badness 10000) in paragraph at lines 9--9
+\OT1/cmr/m/n/10 ent tree-growth/regularization
+
+Underfull \hbox (badness 10000) in paragraph at lines 9--9
+[]|\OT1/cmr/m/n/10 n[]estimators=300,
+
+Underfull \hbox (badness 10000) in paragraph at lines 9--9
+\OT1/cmr/m/n/10 learn-ing[]rate=0.05,
+
+Underfull \hbox (badness 10000) in paragraph at lines 9--9
+\OT1/cmr/m/n/10 max[]depth=5,
+
+Underfull \hbox (badness 10000) in paragraph at lines 9--9
+\OT1/cmr/m/n/10 eval[]metric=mlogloss,
+
+Underfull \hbox (badness 3815) in paragraph at lines 9--9
+\OT1/cmr/m/n/10 u-lar fea-tures as Light-
+
+Underfull \hbox (badness 10000) in paragraph at lines 10--10
+[]|\OT1/cmr/m/n/10 n[]estimators=300,
+
+Underfull \hbox (badness 10000) in paragraph at lines 10--10
+\OT1/cmr/m/n/10 max[]depth=None,
+
+Underfull \hbox (badness 10000) in paragraph at lines 10--10
+\OT1/cmr/m/n/10 min[]samples[]leaf=2,
+
+Underfull \hbox (badness 10000) in paragraph at lines 10--10
+\OT1/cmr/m/n/10 n[]jobs=-1, ran-
+
+Underfull \hbox (badness 10000) in paragraph at lines 11--11
+[]|\OT1/cmr/bx/n/10 MLP
+
+Underfull \hbox (badness 10000) in paragraph at lines 11--11
+[]|\OT1/cmr/m/n/10 Feed-forward MLP, 2 hid-
+
+Underfull \hbox (badness 6510) in paragraph at lines 11--11
+\OT1/cmr/m/n/10 den lay-ers (128, 64 units),
+
+Underfull \hbox (badness 10000) in paragraph at lines 11--11
+[]|\OT1/cmr/m/n/10 hidden[]layer[]sizes=[128,
+
+Underfull \hbox (badness 10000) in paragraph at lines 11--11
+\OT1/cmr/m/n/10 64], max[]iter=2000,
+
+Underfull \hbox (badness 10000) in paragraph at lines 11--11
+\OT1/cmr/m/n/10 early[]stopping=True,
+
+Underfull \hbox (badness 2600) in paragraph at lines 11--11
+\OT1/cmr/m/n/10 u-lar fea-tures, standard-
+
+Underfull \hbox (badness 10000) in paragraph at lines 12--12
+[]|\OT1/cmr/m/n/10 k-nearest-neighbors, distance-
+
+Underfull \hbox (badness 4531) in paragraph at lines 12--12
+\OT1/cmr/m/n/10 weighted vote. The en-tire
+
+Underfull \hbox (badness 10000) in paragraph at lines 12--12
+[]|\OT1/cmr/m/n/10 n[]neighbors=7,
+
+Underfull \hbox (badness 2600) in paragraph at lines 12--12
+\OT1/cmr/m/n/10 u-lar fea-tures, standard-
+
+Underfull \hbox (badness 10000) in paragraph at lines 13--13
+[]|\OT1/cmr/m/n/10 kernel=rbf, C=10,
+
+Underfull \hbox (badness 10000) in paragraph at lines 13--13
+\OT1/cmr/m/n/10 gamma=scale, prob-
+
+Underfull \hbox (badness 10000) in paragraph at lines 13--13
+\OT1/cmr/m/n/10 a-bil-ity=True, ran-
+
+Underfull \hbox (badness 2600) in paragraph at lines 13--13
+\OT1/cmr/m/n/10 u-lar fea-tures, standard-
+
+Underfull \hbox (badness 10000) in paragraph at lines 14--14
+[]|\OT1/cmr/bx/n/10 Decision
+
+Underfull \hbox (badness 10000) in paragraph at lines 14--14
+[]|\OT1/cmr/m/n/10 max[]depth=None,
+
+Underfull \hbox (badness 10000) in paragraph at lines 14--14
+\OT1/cmr/m/n/10 min[]samples[]leaf=2,
+
+Underfull \hbox (badness 1721) in paragraph at lines 15--15
+[]|\OT1/cmr/bx/n/10 Logistic Re-
+
+Underfull \hbox (badness 1521) in paragraph at lines 15--15
+\OT1/cmr/m/n/10 hood via scikit-learn's de-fault
+
+Underfull \hbox (badness 10000) in paragraph at lines 15--15
+[]|\OT1/cmr/m/n/10 max[]iter=2000, C=1.0,
+
+Underfull \hbox (badness 2600) in paragraph at lines 15--15
+\OT1/cmr/m/n/10 u-lar fea-tures, standard-
+
+Underfull \hbox (badness 1874) in paragraph at lines 16--16
+\OT1/cmr/m/n/10 pool neigh-bor ag-gre-ga-tion re-
+
+Underfull \hbox (badness 1189) in paragraph at lines 16--16
+\OT1/cmr/m/n/10 - same spa-tial/structural split
+
+Underfull \hbox (badness 10000) in paragraph at lines 16--16
+[]|\OT1/cmr/m/n/10 epochs=50,
+
+Underfull \hbox (badness 10000) in paragraph at lines 16--16
+\OT1/cmr/m/n/10 batch[]size=32, op-ti-
+
+Underfull \hbox (badness 10000) in paragraph at lines 16--16
+\OT1/cmr/m/n/10 mizer=Adam(0.0005),
+
+Overfull \hbox (8.75038pt too wide) in paragraph at lines 16--16
+\OT1/cmr/m/n/10 early[]stopping[]patience=10,
+
+Underfull \hbox (badness 10000) in paragraph at lines 16--16
+\OT1/cmr/m/n/10 re-
+
+Overfull \hbox (22.8782pt too wide) in paragraph at lines 16--16
+\OT1/cmr/m/n/10 duce[]lr[]on[]plateau=factor=0.5,
+
+Underfull \hbox (badness 4726) in paragraph at lines 17--17
+[]|\OT1/cmr/bx/n/10 Metric Em-
+
+Underfull \hbox (badness 1215) in paragraph at lines 17--17
+[]|\OT1/cmr/m/n/10 MeshFaceNet back-bone -> 64-
+
+Underfull \hbox (badness 2181) in paragraph at lines 17--17
+\OT1/cmr/m/n/10 dim L2-normalized em-bed-ding
+
+Underfull \hbox (badness 10000) in paragraph at lines 17--17
+\OT1/cmr/m/n/10 (no soft-max head), trained
+
+Underfull \hbox (badness 10000) in paragraph at lines 17--17
+\OT1/cmr/m/n/10 x sam-ples[]per[]class/class per
+
+Underfull \hbox (badness 6995) in paragraph at lines 17--17
+\OT1/cmr/m/n/10 step); clas-si-fi-ca-tion by k=7
+
+Underfull \hbox (badness 1874) in paragraph at lines 17--17
+\OT1/cmr/m/n/10 the learned em-bed-ding space,
+
+Underfull \hbox (badness 10000) in paragraph at lines 17--17
+[]|\OT1/cmr/m/n/10 epochs=50,
+
+Overfull \hbox (5.53365pt too wide) in paragraph at lines 17--17
+\OT1/cmr/m/n/10 ples[]per[]class[]per[]batch=4,
+
+Underfull \hbox (badness 10000) in paragraph at lines 17--17
+\OT1/cmr/m/n/10 em-bed-ding[]dim=64,
+
+Underfull \hbox (badness 1509) in paragraph at lines 17--17
+\OT1/cmr/m/n/10 triplet[]margin=0.5, op-ti-
+
+Underfull \hbox (badness 10000) in paragraph at lines 17--17
+\OT1/cmr/m/n/10 mizer=Adam(0.0001),
+
+Underfull \hbox (badness 10000) in paragraph at lines 17--17
+\OT1/cmr/m/n/10 knn[]k=7,
+
+Underfull \hbox (badness 1286) in paragraph at lines 17--17
+[]|\OT1/cmr/m/n/10 512-face mesh ten-sor +
+
+Overfull \hbox (2.66376pt too wide) in paragraph at lines 18--18
+[]|\OT1/cmr/bx/n/10 MeshFaceNet| 
+
+Underfull \hbox (badness 10000) in paragraph at lines 18--18
+[]|\OT1/cmr/m/n/10 MeshNet-inspired mesh net:
+
+Underfull \hbox (badness 4686) in paragraph at lines 18--18
+\OT1/cmr/m/n/10 splits each face into spa-tial
+
+Underfull \hbox (badness 10000) in paragraph at lines 18--18
+\OT1/cmr/m/n/10 rotation MLP + neighbor-
+
+Underfull \hbox (badness 7649) in paragraph at lines 18--18
+\OT1/cmr/m/n/10 struc-tural fea-tures via fixed
+
+Underfull \hbox (badness 1383) in paragraph at lines 18--18
+\OT1/cmr/m/n/10 max-pool over the (up to 3)
+
+Underfull \hbox (badness 7851) in paragraph at lines 18--18
+\OT1/cmr/m/n/10 face-adjacency neigh-bors, fu-
+
+Underfull \hbox (badness 3158) in paragraph at lines 18--18
+\OT1/cmr/m/n/10 sion MLP, global max pool,
+
+Underfull \hbox (badness 10000) in paragraph at lines 18--18
+[]|\OT1/cmr/m/n/10 epochs=50,
+
+Underfull \hbox (badness 10000) in paragraph at lines 18--18
+\OT1/cmr/m/n/10 batch[]size=32, op-ti-
+
+Underfull \hbox (badness 10000) in paragraph at lines 18--18
+\OT1/cmr/m/n/10 mizer=Adam(0.0005),
+
+Overfull \hbox (8.75038pt too wide) in paragraph at lines 18--18
+\OT1/cmr/m/n/10 early[]stopping[]patience=10,
+
+Underfull \hbox (badness 10000) in paragraph at lines 18--18
+\OT1/cmr/m/n/10 re-
+
+Overfull \hbox (22.8782pt too wide) in paragraph at lines 18--18
+\OT1/cmr/m/n/10 duce[]lr[]on[]plateau=factor=0.5,
+
+Underfull \hbox (badness 1824) in paragraph at lines 18--18
+[]|\OT1/cmr/m/n/10 512 mesh faces per el-
+
+Underfull \hbox (badness 2495) in paragraph at lines 18--18
+\OT1/cmr/m/n/10 e-ment (each: cen-ter(3)
+
+Underfull \hbox (badness 1215) in paragraph at lines 18--18
+\OT1/cmr/m/n/10 + 3 cor-ners rel-a-tive to
+
+Underfull \hbox (badness 1502) in paragraph at lines 18--18
+\OT1/cmr/m/n/10 face-adjacency in-dex ar-
+
+Underfull \hbox (badness 10000) in paragraph at lines 19--19
+[]|\OT1/cmr/m/n/10 3D CNN over a 32x32x32
+
+Underfull \hbox (badness 10000) in paragraph at lines 19--19
+\OT1/cmr/m/n/10 bi-nary oc-cu-pancy grid:
+
+Underfull \hbox (badness 10000) in paragraph at lines 19--19
+\OT1/cmr/m/n/10 Conv3D(16)->MaxPool-
+
+Underfull \hbox (badness 10000) in paragraph at lines 19--19
+\OT1/cmr/m/n/10 >Conv3D(32)->MaxPool-
+
+Underfull \hbox (badness 10000) in paragraph at lines 19--19
+\OT1/cmr/m/n/10 >Conv3D(64)->BatchNorm-
+
+Underfull \hbox (badness 10000) in paragraph at lines 19--19
+\OT1/cmr/m/n/10 >GlobalAveragePooling3D->128-
+
+Underfull \hbox (badness 10000) in paragraph at lines 19--19
+[]|\OT1/cmr/m/n/10 epochs=50,
+
+Underfull \hbox (badness 10000) in paragraph at lines 19--19
+\OT1/cmr/m/n/10 batch[]size=16, op-ti-
+
+Underfull \hbox (badness 10000) in paragraph at lines 19--19
+\OT1/cmr/m/n/10 mizer=Adam(0.001),
+
+Overfull \hbox (8.75038pt too wide) in paragraph at lines 19--19
+\OT1/cmr/m/n/10 early[]stopping[]patience=10,
+
+Underfull \hbox (badness 10000) in paragraph at lines 19--19
+\OT1/cmr/m/n/10 re-
+
+Overfull \hbox (22.8782pt too wide) in paragraph at lines 19--19
+\OT1/cmr/m/n/10 duce[]lr[]on[]plateau=factor=0.5,
+
+Underfull \hbox (badness 10000) in paragraph at lines 19--19
+[]|\OT1/cmr/m/n/10 32x32x32 bi-nary oc-cu-
+
+Underfull \hbox (badness 3128) in paragraph at lines 19--19
+\OT1/cmr/m/n/10 pancy grid, built from
+
+Underfull \hbox (badness 10000) in paragraph at lines 19--19
+\OT1/cmr/m/n/10 8192 dense surface-
+
+Underfull \hbox (badness 2762) in paragraph at lines 19--19
+\OT1/cmr/m/n/10 sampled points (bound-
+
+Underfull \hbox (badness 5862) in paragraph at lines 19--19
+\OT1/cmr/m/n/10 ary/surface vox-eliza-tion,
+
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+[]|\OT1/cmr/m/n/10 Multi-view CNN: a sin-gle
+
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+\OT1/cmr/m/n/10 shared 2D-CNN back-bone
+
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+\OT1/cmr/m/n/10 Glob-al-Av-er-age-Pool-ing2D) run
+
+Underfull \hbox (badness 5119) in paragraph at lines 20--20
+\OT1/cmr/m/n/10 in-de-pen-dently on each of 6
+
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+\OT1/cmr/m/n/10 canonical-view depth im-ages
+
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+\OT1/cmr/m/n/10 via TimeDis-tributed, then
+
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+[]|\OT1/cmr/m/n/10 epochs=50,
+
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+\OT1/cmr/m/n/10 batch[]size=16, op-ti-
+
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+\OT1/cmr/m/n/10 mizer=Adam(0.002),
+
+Overfull \hbox (8.75038pt too wide) in paragraph at lines 20--20
+\OT1/cmr/m/n/10 early[]stopping[]patience=10,
+
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+\OT1/cmr/m/n/10 re-
+
+Overfull \hbox (22.8782pt too wide) in paragraph at lines 20--20
+\OT1/cmr/m/n/10 duce[]lr[]on[]plateau=factor=0.5,
+
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+\OT1/cmr/m/n/10 pa-tience=5,
+
+Underfull \hbox (badness 6284) in paragraph at lines 20--20
+[]|\OT1/cmr/m/n/10 6 canonical-view 32x32
+
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+\OT1/cmr/m/n/10 (or-tho-graphic max/min-
+
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+\OT1/cmr/m/n/10 depth-per-pixel buffers
+
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+\OT1/cmr/m/n/10 along +-X/+-Y/+-Z,
+
+Underfull \hbox (badness 1838) in paragraph at lines 20--20
+\OT1/cmr/m/n/10 point sam-ple - no real
+
+Underfull \hbox (badness 2503) in paragraph at lines 20--20
+\OT1/cmr/m/n/10 tri-an-gle ras-ter-izer avail-
+
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+\OT1/cmr/m/n/10 No en-gi-neered tab-u-lar
+
+Underfull \hbox (badness 10000) in paragraph at lines 21--21
+[]|\OT1/cmr/m/n/10 Vanilla Point-Net ab-la-
+
+Underfull \hbox (badness 2781) in paragraph at lines 21--21
+\OT1/cmr/m/n/10 tion: per-point shared MLP
+
+Underfull \hbox (badness 1603) in paragraph at lines 21--21
+\OT1/cmr/m/n/10 (64/64/64/128/256), no graph
+
+Underfull \hbox (badness 1635) in paragraph at lines 21--21
+\OT1/cmr/m/n/10 256->128->softmax head - iso-
+
+Underfull \hbox (badness 10000) in paragraph at lines 21--21
+[]|\OT1/cmr/m/n/10 epochs=50,
+
+Underfull \hbox (badness 10000) in paragraph at lines 21--21
+\OT1/cmr/m/n/10 batch[]size=32, op-ti-
+
+Underfull \hbox (badness 10000) in paragraph at lines 21--21
+\OT1/cmr/m/n/10 mizer=Adam(0.0005),
+
+Overfull \hbox (8.75038pt too wide) in paragraph at lines 21--21
+\OT1/cmr/m/n/10 early[]stopping[]patience=10,
+
+Underfull \hbox (badness 10000) in paragraph at lines 21--21
+\OT1/cmr/m/n/10 re-
+
+Overfull \hbox (22.8782pt too wide) in paragraph at lines 21--21
+\OT1/cmr/m/n/10 duce[]lr[]on[]plateau=factor=0.5,
+
+Underfull \hbox (badness 10000) in paragraph at lines 21--21
+[]|\OT1/cmr/m/n/10 Same 512-point point
+
+Overfull \hbox (5.29433pt too wide) in paragraph at lines 22--22
+[]|\OT1/cmr/bx/n/10 PointEdgeNet| 
+
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+[]|\OT1/cmr/m/n/10 DGCNN-inspired point-cloud
+
+Underfull \hbox (badness 6063) in paragraph at lines 22--22
+\OT1/cmr/m/n/10 k=20; units 64/64/128/256),
+
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+\OT1/cmr/m/n/10 multi-scale fea-ture con-cat,
+
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+[]|\OT1/cmr/m/n/10 epochs=50,
+
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+\OT1/cmr/m/n/10 batch[]size=32, op-ti-
+
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+\OT1/cmr/m/n/10 mizer=Adam(0.0005),
+
+Overfull \hbox (8.75038pt too wide) in paragraph at lines 22--22
+\OT1/cmr/m/n/10 early[]stopping[]patience=10,
+
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+\OT1/cmr/m/n/10 re-
+
+Overfull \hbox (22.8782pt too wide) in paragraph at lines 22--22
+\OT1/cmr/m/n/10 duce[]lr[]on[]plateau=factor=0.5,
+
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+\OT1/cmr/m/n/10 el-e-ment (area-weighted-
+
+Underfull \hbox (badness 1286) in paragraph at lines 22--22
+\OT1/cmr/m/n/10 sampled from the mesh
+
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+\OT1/cmr/m/n/10 sur-face, cen-tered +
+
+Underfull \hbox (badness 1286) in paragraph at lines 22--22
+\OT1/cmr/m/n/10 unit-sphere-scaled). No
+
+Underfull \hbox (badness 6592) in paragraph at lines 22--22
+\OT1/cmr/m/n/10 en-gi-neered tab-u-lar fea-
+
+Underfull \hbox (badness 1082) in paragraph at lines 23--23
+\OT1/cmr/m/n/10 er-a-tive farthest-point sam-pling
+
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+[]|\OT1/cmr/m/n/10 epochs=50,
+
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+\OT1/cmr/m/n/10 batch[]size=32, op-ti-
+
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+\OT1/cmr/m/n/10 mizer=Adam(0.001),
+
+Overfull \hbox (8.75038pt too wide) in paragraph at lines 23--23
+\OT1/cmr/m/n/10 early[]stopping[]patience=10,
+
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+\OT1/cmr/m/n/10 re-
+
+Overfull \hbox (22.8782pt too wide) in paragraph at lines 23--23
+\OT1/cmr/m/n/10 duce[]lr[]on[]plateau=factor=0.5,
+
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+\OT1/cmr/m/n/10 sa1[]centroids=128,
+
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+\OT1/cmr/m/n/10 sa2[]centroids=32,
+
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+[]|\OT1/cmr/m/n/10 Same 512-point point
+
+Underfull \hbox (badness 2142) in paragraph at lines 24--24
+[]|\OT1/cmr/m/n/10 Gaussian Naive Bayes - per-
+ignored error: Infinite glue shrinkage found in box being split [20]
+ignored error: Infinite glue shrinkage found in box being split [21]) [22]
+Overfull \hbox (42.73552pt too wide) in paragraph at lines 235--236
+[]\OT1/cmr/bx/n/10 Cross-project ro-bust-ness --- tab-u-lar mod-els only. \OT1/
+cmr/m/n/10 The 9 geometry-input nets would need mesh/point/voxel/multi-
+[23]
+Overfull \hbox (36.27818pt too wide) in paragraph at lines 277--278
+\OT1/cmr/m/n/10 pro-duces on ev-ery fu-ture re-train, and what el-clas-sify's p
+re-dic-tor serves. The Keras scripts (\OT1/cmtt/m/n/10 training/train[]geometry
+.py\OT1/cmr/m/n/10 ,
+[24 <./figures/18_gpu_vs_cpu.png>] [25]
+Overfull \hbox (78.1481pt too wide) in paragraph at lines 293--308
+ [][] 
+[26] [27]
+Overfull \hbox (2.95346pt too wide) in paragraph at lines 327--340
+ [][] 
+[28] [29] (report.aux) )
+(see the transcript file for additional information) <C:\Users\Michael\AppData\
+Local\MiKTeX\fonts/pk/ljfour/jknappen/ec/dpi600\tcrm1000.pk><C:/Users/Michael/A
+ppData/Local/Programs/MiKTeX/fonts/type1/public/amsfonts/cm/cmbx10.pfb><C:/User
+s/Michael/AppData/Local/Programs/MiKTeX/fonts/type1/public/amsfonts/cm/cmbx12.p
+fb><C:/Users/Michael/AppData/Local/Programs/MiKTeX/fonts/type1/public/amsfonts/
+cm/cmbx9.pfb><C:/Users/Michael/AppData/Local/Programs/MiKTeX/fonts/type1/public
+/amsfonts/cm/cmmi10.pfb><C:/Users/Michael/AppData/Local/Programs/MiKTeX/fonts/t
+ype1/public/amsfonts/cm/cmr10.pfb><C:/Users/Michael/AppData/Local/Programs/MiKT
+eX/fonts/type1/public/amsfonts/cm/cmr12.pfb><C:/Users/Michael/AppData/Local/Pro
+grams/MiKTeX/fonts/type1/public/amsfonts/cm/cmr7.pfb><C:/Users/Michael/AppData/
+Local/Programs/MiKTeX/fonts/type1/public/amsfonts/cm/cmr8.pfb><C:/Users/Michael
+/AppData/Local/Programs/MiKTeX/fonts/type1/public/amsfonts/cm/cmr9.pfb><C:/User
+s/Michael/AppData/Local/Programs/MiKTeX/fonts/type1/public/amsfonts/cm/cmsy10.p
+fb><C:/Users/Michael/AppData/Local/Programs/MiKTeX/fonts/type1/public/amsfonts/
+cm/cmsy6.pfb><C:/Users/Michael/AppData/Local/Programs/MiKTeX/fonts/type1/public
+/amsfonts/cm/cmsy7.pfb><C:/Users/Michael/AppData/Local/Programs/MiKTeX/fonts/ty
+pe1/public/amsfonts/cm/cmti10.pfb><C:/Users/Michael/AppData/Local/Programs/MiKT
+eX/fonts/type1/public/amsfonts/cm/cmti8.pfb><C:/Users/Michael/AppData/Local/Pro
+grams/MiKTeX/fonts/type1/public/amsfonts/cm/cmtt10.pfb>
+Output written on report.pdf (29 pages, 2222671 bytes).
+Transcript written on report.log.
+pdflatex: major issue: So far, you have not checked for MiKTeX updates.

@@ -1,4 +1,4 @@
-"""Per-element feature extraction for buvisdata.
+"""Per-element feature extraction for BuvisDataExtractor.
 
 Each submodule implements one of the 8 feature categories described in the
 project spec. `extract_all()` runs them all against a single IFC element and

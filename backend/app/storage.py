@@ -4,7 +4,9 @@ on export. Keyed by GlobalId + source filename."""
 
 from __future__ import annotations
 
+import hashlib
 import json
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -12,6 +14,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from app import db
 from app.config import DATASET_PARQUET, GEOMETRY_DIR, LABELS_JSONL
 from app.db import now_iso
 
@@ -34,10 +37,22 @@ def element_key(source_filename: str, global_id: str) -> str:
     return f"{source_filename}__{global_id}"
 
 
+def npz_filename_for(global_id: str) -> str:
+    """IFC GlobalIds are case-sensitive (base64-ish, mixed case), but
+    Windows' default filesystem is not - two different elements whose
+    GlobalIds differ only in case (common in practice: many authoring tools
+    generate near-sequential IDs for patterned/arrayed elements, e.g. a row
+    of piles) would silently collide and overwrite each other's geometry
+    file on disk, even though they're tracked as distinct elements
+    everywhere else. Hashing to a fixed-case hex digest makes the on-disk
+    name collision-safe regardless of filesystem case sensitivity."""
+    return hashlib.sha1(global_id.encode("utf-8")).hexdigest() + ".npz"
+
+
 def npz_path_for(source_filename: str, global_id: str) -> Path:
     model_dir = GEOMETRY_DIR / Path(source_filename).stem
     model_dir.mkdir(parents=True, exist_ok=True)
-    return model_dir / f"{global_id}.npz"
+    return model_dir / npz_filename_for(global_id)
 
 
 def write_geometry_npz(source_filename: str, global_id: str, arrays: dict[str, Any]) -> Path:
@@ -81,19 +96,41 @@ def _read_all_lines() -> list[dict[str, Any]]:
     return rows
 
 
-def list_labels() -> list[dict[str, Any]]:
-    """Latest record per key (re-labeling overwrites the previous entry)."""
+# LABELS_JSONL is append-only and only ever grows (tens of thousands of
+# lines, re-labeling appends rather than rewrites) - list_labels()/get_label()
+# used to fully re-read, re-parse, dedup *and sort* the whole file on every
+# call, including from element_detail on every single labeled-element view.
+# Under normal traversal that's a full-file parse per click, which measured
+# in practice as multi-GB memory growth and the server becoming unresponsive
+# within a couple of minutes. Cached by mtime instead: re-parsed only when
+# the file has actually changed since the last read.
+_labels_cache_lock = threading.Lock()
+_labels_cache: dict[str, Any] = {"mtime": None, "by_key": {}}
+
+
+def _labels_by_key() -> dict[str, dict[str, Any]]:
+    if not LABELS_JSONL.exists():
+        return {}
+    mtime = LABELS_JSONL.stat().st_mtime
+    with _labels_cache_lock:
+        if _labels_cache["mtime"] == mtime:
+            return _labels_cache["by_key"]
     by_key: dict[str, dict[str, Any]] = {}
     for r in _read_all_lines():
         by_key[r["key"]] = r
-    return sorted(by_key.values(), key=lambda r: r.get("classified_at") or "", reverse=True)
+    with _labels_cache_lock:
+        _labels_cache["mtime"] = mtime
+        _labels_cache["by_key"] = by_key
+    return by_key
+
+
+def list_labels() -> list[dict[str, Any]]:
+    """Latest record per key (re-labeling overwrites the previous entry)."""
+    return sorted(_labels_by_key().values(), key=lambda r: r.get("classified_at") or "", reverse=True)
 
 
 def get_label(key: str) -> dict[str, Any] | None:
-    for r in list_labels():
-        if r["key"] == key:
-            return r
-    return None
+    return _labels_by_key().get(key)
 
 
 def delete_label(key: str) -> dict[str, Any] | None:
@@ -119,6 +156,14 @@ def delete_label(key: str) -> dict[str, Any] | None:
     if npz_rel:
         npz_abs = GEOMETRY_DIR.parent / npz_rel
         npz_abs.unlink(missing_ok=True)
+
+    # A merged record (see app/merge.py) consumed its source elements -
+    # deleting it should free them back up for individual classification,
+    # not leave them permanently stuck pointing at a now-gone record.
+    source_ids_csv = record.get("merged_source_global_ids")
+    model_id = record.get("model_id")
+    if source_ids_csv and model_id is not None:
+        db.unmark_elements_merged(model_id, source_ids_csv.split(","))
 
     return record
 

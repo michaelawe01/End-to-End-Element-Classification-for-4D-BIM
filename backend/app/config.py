@@ -9,10 +9,20 @@ DB_PATH = DATA_ROOT / "buvisdata.sqlite3"
 LABELS_JSONL = DATASET_DIR / "labels.jsonl"
 DATASET_PARQUET = DATASET_DIR / "buvisdata_dataset.parquet"
 
-for d in (MODELS_DIR, GEOMETRY_DIR, DATASET_DIR):
+# Extracted per-element features/geometry for every element (labeled or not),
+# independent of GEOMETRY_DIR (which only ever holds labeled elements and is
+# keyed to the label's lifecycle, not the element's). Once an element is
+# cached here, serving it no longer needs the source IFC file open at all -
+# see app/feature_cache.py.
+FEATURE_CACHE_DIR = DATA_ROOT / "feature_cache"
+
+for d in (MODELS_DIR, GEOMETRY_DIR, DATASET_DIR, FEATURE_CACHE_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
-# Target classes the user classifies each element into.
+# Default class taxonomy, seeded into the class_budget table the first time
+# the app starts against a fresh database (see db.init_db()). After that,
+# class_budget is the live source of truth - classes can be added/removed at
+# runtime via the /api/dataset/classes endpoints - this list is not re-read.
 TARGET_CLASSES = [
     "Door",
     "Window",

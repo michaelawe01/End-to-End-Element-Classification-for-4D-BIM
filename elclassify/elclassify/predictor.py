@@ -18,6 +18,7 @@ this data scale, and some (XGBoost's GPU mode included) would likely be
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
@@ -89,9 +90,33 @@ class BuvisClassifier:
         self.reports_dir = Path(reports_dir) if reports_dir else DEFAULT_REPORTS_DIR
         self.torch_reports_dir = self.reports_dir / "torch_gpu"
         self.label_encoder = make_label_encoder()
-        self.class_names = list(self.label_encoder.classes_)
+        self.class_names = [str(c) for c in self.label_encoder.classes_]
         self.device = DEVICE
+        self._check_class_list_matches_training()
         self._load_artifacts()
+
+    def _check_class_list_matches_training(self) -> None:
+        """Every artifact under reports_dir was trained against whichever
+        class list was live when scripts/retrain_all.py last wrote
+        reports/class_names.json. If the live class list has since changed
+        (classes added/deleted, not yet retrained), a stale model is
+        dangerous to trust: a tabular (sklearn) model's predict_proba()
+        output has no shape check against our class list at all, so a
+        mismatch wouldn't crash - it would silently mislabel predictions by
+        column-index offset. Fail loudly instead, before loading anything."""
+        snapshot_path = self.reports_dir / "class_names.json"
+        if not snapshot_path.exists():
+            return  # artifacts predate this check - trust as before (no regression)
+        trained_on = json.loads(snapshot_path.read_text())
+        if trained_on != self.class_names:
+            raise RuntimeError(
+                f"Model '{self.spec.name}' in {self.reports_dir} was trained on a "
+                f"different class list than the one currently configured:\n"
+                f"  trained on: {trained_on}\n"
+                f"  live now:   {self.class_names}\n"
+                f"Run scripts/retrain_all.py (or POST /api/dataset/retrain) to "
+                f"retrain against the current classes before using this model."
+            )
 
     def _load_artifacts(self) -> None:
         spec = self.spec

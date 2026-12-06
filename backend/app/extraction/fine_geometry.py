@@ -14,17 +14,26 @@ from app.extraction.geometry import _mesh_arrays, _triangle_areas_and_normals
 
 
 def extract_fine_geometry(shape) -> tuple[dict[str, Any], dict[str, Any]]:
+    if shape is None:
+        return {"fine_geom_sampled_faces": None}, {}
+    try:
+        verts, faces, _normals = _mesh_arrays(shape)
+    except Exception:
+        return {"fine_geom_sampled_faces": None}, {}
+    return extract_fine_geometry_from_arrays(verts, faces)
+
+
+def extract_fine_geometry_from_arrays(verts: np.ndarray, faces: np.ndarray) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Same derivation as extract_fine_geometry(shape), starting directly
+    from mesh arrays - see extract_geometry_from_arrays' docstring for why
+    (app/merge.py has no single shape for a synthetic merged mesh)."""
     tabular: dict[str, Any] = {"fine_geom_sampled_faces": None}
     arrays: dict[str, Any] = {}
 
-    if shape is None:
+    if faces.shape[0] == 0:
         return tabular, arrays
 
     try:
-        verts, faces, _normals = _mesh_arrays(shape)
-        if faces.shape[0] == 0:
-            return tabular, arrays
-
         areas, face_normals, face_centers = _triangle_areas_and_normals(verts, faces)
 
         n_faces = faces.shape[0]

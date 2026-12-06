@@ -2,10 +2,9 @@
 sampled element per qualifying class, showing a slice of the raw extracted
 fields alongside the corresponding engineered/scaled feature vector), and
 the real ground-truth class balance across every target class the
-buvisdata app supports - including the 7 that never reached the 100/class
-target and were excluded from training, which is the actual reason this
-project trains on 12 classes rather than 19.
-"""
+BuvisDataExtractor app supports - including the ones excluded from training (see
+scripts/prepare_training_set.py CHOSEN_CLASSES for the curated list and
+why some classes aren't on it)."""
 import json
 import sqlite3
 import sys
@@ -17,6 +16,9 @@ import pandas as pd
 
 from app.config import DATASET_DIR, DB_PATH
 from training.data import CLASS_NAMES, build_feature_matrix, load_tabular_frame
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+from prepare_training_set import PER_CLASS_CAP  # noqa: E402
 
 TRAINING_DIR = DATASET_DIR / "training"
 OUT_PATH = TRAINING_DIR / "reports" / "data_evaluation.json"
@@ -64,11 +66,22 @@ def main():
     for entry in class_balance:
         entry["used_in_training"] = entry["class_name"] in qualifying
 
+    # The actual per-class row counts in the real training set (df, loaded
+    # above) - i.e. after prepare_training_set.py's up-to-PER_CLASS_CAP
+    # sampling was applied, not the raw ground-truth counts in class_balance
+    # above. This is "how much data was actually used to train each class".
+    training_set_class_counts = [
+        {"class_name": name, "training_rows": int(count)}
+        for name, count in df["label"].value_counts().items()
+    ]
+    training_set_class_counts.sort(key=lambda r: -r["training_rows"])
+
     results = {
         "features_excerpt": features_excerpt,
         "class_balance": class_balance,
-        "training_target_per_class": 100,
+        "training_target_per_class": PER_CLASS_CAP,
         "qualifying_classes": CLASS_NAMES,
+        "training_set_class_counts": training_set_class_counts,
     }
 
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)

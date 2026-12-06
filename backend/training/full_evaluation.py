@@ -22,6 +22,7 @@ import json
 import joblib
 import numpy as np
 import pandas as pd
+import torch
 from sklearn.metrics import (
     accuracy_score, balanced_accuracy_score, confusion_matrix,
     f1_score, precision_score, recall_score, roc_auc_score, roc_curve,
@@ -29,32 +30,22 @@ from sklearn.metrics import (
 )
 from sklearn.manifold import TSNE
 from sklearn.model_selection import StratifiedShuffleSplit
-from sklearn.neighbors import KNeighborsClassifier
 from sklearn.preprocessing import label_binarize
-from tensorflow import keras
 
 from app.config import DATASET_DIR
 from training.data import NUMERIC_COLS, build_feature_matrix, load_tabular_frame, make_label_encoder, CLASS_NAMES
-from training.models import (
-    EdgeConvBlock, FaceRotateBlock, FarthestPointSample, L2Normalize, MeshGATAggregate,
-    NeighborMaxAggregate, NeighborNormalDiff, SetAbstractionBlock, SplitFaceFeatures,
+from training.models_torch import (
+    FusionNet, MeshFaceNet, MeshGAT, MetricEmbeddingNet, MVCNN,
+    PointEdgeNet, PointNet, PointNet2, VoxelCNN,
 )
 
-# Models saved before the @register_keras_serializable decorator was added
-# have a registered_name that doesn't match the registry key the decorator
-# now uses - pass custom_objects explicitly so load_model resolves them by
-# plain name instead of relying on that (mismatched) registration.
-CUSTOM_OBJECTS = {
-    "EdgeConvBlock": EdgeConvBlock,
-    "FaceRotateBlock": FaceRotateBlock,
-    "SplitFaceFeatures": SplitFaceFeatures,
-    "NeighborNormalDiff": NeighborNormalDiff,
-    "NeighborMaxAggregate": NeighborMaxAggregate,
-    "MeshGATAggregate": MeshGATAggregate,
-    "FarthestPointSample": FarthestPointSample,
-    "SetAbstractionBlock": SetAbstractionBlock,
-    "L2Normalize": L2Normalize,
-}
+# Deep nets are evaluated from their GPU-trained torch_gpu/*.pt artifacts
+# (training/train_geometry_torch.py, train_metric_torch.py) rather than the
+# Keras versions - TensorFlow has no GPU path on native Windows, and
+# elclassify's predictor.py already serves exclusively from these torch
+# artifacts, so evaluating anything else would describe models nothing
+# actually uses.
+DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 CLASSICAL_MODEL_NAMES = [
     "XGBoost", "RandomForest", "ExtraTrees", "DecisionTree", "LogisticRegression",
@@ -87,6 +78,7 @@ MODEL_FAMILY = {
 TRAINING_DIR = DATASET_DIR / "training"
 REPORTS_DIR = TRAINING_DIR / "reports"
 TENSOR_DIR = TRAINING_DIR / "tensors"
+TORCH_REPORTS_DIR = REPORTS_DIR / "torch_gpu"
 OUT_PATH = REPORTS_DIR / "full_evaluation.json"
 
 
@@ -240,35 +232,60 @@ def main():
         preds_by_model[name] = y_pred
         probs_by_model[name] = probs
 
-    # --- deep nets on points/faces (canonical order already) ---
-    def eval_keras(name, model_path, inputs):
-        model = keras.models.load_model(model_path, custom_objects=CUSTOM_OBJECTS)
-        probs = model.predict(inputs, verbose=0)
+    # --- deep nets on points/faces (canonical order already), loaded from
+    # the GPU-trained torch_gpu/*.pt artifacts ---
+    def to_t(arr, dtype=torch.float32):
+        return torch.tensor(arr, dtype=dtype, device=DEVICE)
+
+    points_te_t = to_t(points_te)
+    faces_te_t, neigh_te_t = to_t(faces_te), to_t(neigh_te, torch.long)
+    X_test_t = to_t(X_test)
+    voxels_te_t = to_t(voxels_te)
+    views_te_t = to_t(views_te)
+
+    def batched_forward(model, inputs, batch_size=32):
+        """This GPU is shared with the desktop - a single-shot forward
+        pass over the whole test set can OOM (especially EdgeConv's O(N^2)
+        pairwise distances) even though training's small batches don't."""
+        n = inputs[0].shape[0]
+        chunks = [model(*[t[s:s + batch_size] for t in inputs]) for s in range(0, n, batch_size)]
+        return torch.cat(chunks, dim=0)
+
+    def eval_torch(name, model, inputs):
+        model = model.to(DEVICE)
+        model.load_state_dict(torch.load(TORCH_REPORTS_DIR / f"{name}.pt", map_location=DEVICE))
+        model.eval()
+        with torch.no_grad():
+            probs = torch.softmax(batched_forward(model, inputs), dim=1).cpu().numpy()
         y_pred = np.argmax(probs, axis=1)
         results["models"][name] = metrics_block(y_test, y_pred, probs, class_names)
         preds_by_model[name] = y_pred
         probs_by_model[name] = probs
         return model
 
-    point_model = eval_keras("PointEdgeNet", REPORTS_DIR / "PointEdgeNet.keras", points_te)
-    eval_keras("PointNet", REPORTS_DIR / "PointNet.keras", points_te)
-    eval_keras("PointNet2", REPORTS_DIR / "PointNet2.keras", points_te)
+    eval_torch("PointEdgeNet", PointEdgeNet(n_classes), (points_te_t,))
+    eval_torch("PointNet", PointNet(n_classes), (points_te_t,))
+    eval_torch("PointNet2", PointNet2(n_classes), (points_te_t,))
 
-    mesh_model = eval_keras("MeshFaceNet", REPORTS_DIR / "MeshFaceNet.keras", [faces_te, neigh_te])
-    eval_keras("MeshGAT", REPORTS_DIR / "MeshGAT.keras", [faces_te, neigh_te])
-    fusion_model = eval_keras("FusionNet", REPORTS_DIR / "FusionNet.keras", [faces_te, neigh_te, X_test])
+    eval_torch("MeshFaceNet", MeshFaceNet(n_classes), (faces_te_t, neigh_te_t))
+    eval_torch("MeshGAT", MeshGAT(n_classes), (faces_te_t, neigh_te_t))
+    eval_torch("FusionNet", FusionNet(X_test.shape[1], n_classes), (faces_te_t, neigh_te_t, X_test_t))
 
-    eval_keras("VoxelCNN", REPORTS_DIR / "VoxelCNN.keras", voxels_te)
-    eval_keras("MVCNN", REPORTS_DIR / "MVCNN.keras", views_te)
+    eval_torch("VoxelCNN", VoxelCNN(n_classes), (voxels_te_t,))
+    eval_torch("MVCNN", MVCNN(n_classes), (views_te_t,))
 
-    # --- MetricEmbeddingNet: k-NN in learned embedding space, not softmax ---
-    metric_path = REPORTS_DIR / "MetricEmbeddingNet.keras"
-    if metric_path.exists():
-        metric_model = keras.models.load_model(metric_path, custom_objects=CUSTOM_OBJECTS)
-        emb_train = metric_model.predict([faces_tr, neigh_tr], verbose=0, batch_size=32)
-        emb_test = metric_model.predict([faces_te, neigh_te], verbose=0, batch_size=32)
-        knn = KNeighborsClassifier(n_neighbors=7, weights="distance", metric="euclidean")
-        knn.fit(emb_train, y_train)
+    # --- MetricEmbeddingNet: k-NN in learned embedding space, not softmax -
+    # reuses the exact fitted k-NN saved by train_metric_torch.py rather than
+    # refitting here, so this matches what elclassify actually serves ---
+    metric_path = TORCH_REPORTS_DIR / "MetricEmbeddingNet.pt"
+    knn_path = TORCH_REPORTS_DIR / "MetricEmbeddingNet_KNN.joblib"
+    if metric_path.exists() and knn_path.exists():
+        metric_model = MetricEmbeddingNet(64).to(DEVICE)
+        metric_model.load_state_dict(torch.load(metric_path, map_location=DEVICE))
+        metric_model.eval()
+        with torch.no_grad():
+            emb_test = batched_forward(metric_model, (faces_te_t, neigh_te_t)).cpu().numpy()
+        knn = joblib.load(knn_path)["knn"]
         probs = knn.predict_proba(emb_test)
         # knn.classes_ may be a subset/reordering of range(n_classes) if a class
         # is missing from a batch - expand to the full n_classes width defensively
@@ -349,8 +366,17 @@ def main():
         learning_curve.append({"train_fraction": frac, "n_samples": int(len(sub_idx)), "test_accuracy": float(acc)})
     results["learning_curve"] = learning_curve
 
-    # --- model agreement / disagreement across ALL evaluated models ---
-    model_names = list(preds_by_model.keys())
+    # --- model agreement / disagreement, scoped to the 9 models actually
+    # shipped in the app (see report.tex's intro) - a disagreement rate
+    # computed across all 19 would be dominated by the weaker excluded
+    # architectures and wouldn't describe what a user of the real app
+    # experiences when two of its models disagree on an element.
+    IN_SCOPE_MODELS = [
+        "LightGBM_tabular", "RandomForest", "DecisionTree", "MLP_sklearn",
+        "MeshGAT", "MeshFaceNet", "MVCNN",
+        "FusionNet", "MetricEmbeddingNet_KNN",
+    ]
+    model_names = [m for m in IN_SCOPE_MODELS if m in preds_by_model]
     agreement_matrix = []
     for m1 in model_names:
         row = []

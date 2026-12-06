@@ -117,7 +117,7 @@ def main():
     training_time_s = time.perf_counter() - t0
     resource_stats = monitor.stop()
 
-    n_train = STEPS_PER_EPOCH * EPOCHS * 12 * SAMPLES_PER_CLASS  # total (batch) samples seen across training, not n_train rows - see note below
+    n_train = STEPS_PER_EPOCH * EPOCHS * n_classes * SAMPLES_PER_CLASS  # total (batch) samples seen across training, not n_train rows - see note below
     write_cost_entry(
         "MetricEmbeddingNet_KNN", training_time_s=training_time_s,
         n_train_samples=len(faces_tr),

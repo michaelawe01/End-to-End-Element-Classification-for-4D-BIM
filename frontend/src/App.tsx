@@ -3,6 +3,8 @@ import { api } from "./api";
 import type { ClassBudget, ModelSummary } from "./types";
 import ClassifyPage from "./pages/ClassifyPage";
 import ReviewPage from "./pages/ReviewPage";
+import GalleryPage from "./pages/GalleryPage";
+import HelpModal from "./components/HelpModal";
 import "./App.css";
 
 const MAX_BATCH_UPLOAD = 10;
@@ -10,21 +12,31 @@ const MAX_BATCH_UPLOAD = 10;
 export default function App() {
   const [models, setModels] = useState<ModelSummary[]>([]);
   const [targetClasses, setTargetClasses] = useState<string[]>([]);
-  const [page, setPage] = useState<"classify" | "review">("classify");
+  const [page, setPage] = useState<"classify" | "review" | "gallery">("classify");
   const [activeModelId, setActiveModelId] = useState<number | null>(() => {
-    const saved = localStorage.getItem("buvisdata:activeModelId");
+    const saved = localStorage.getItem("buvisdataextractor:activeModelId");
     return saved ? parseInt(saved, 10) : null;
   });
   const [budgets, setBudgets] = useState<Record<string, ClassBudget>>({});
   const [targetInput, setTargetInput] = useState<string>(
-    () => localStorage.getItem("buvisdata:targetInput") || "100"
+    () => localStorage.getItem("buvisdataextractor:targetInput") || "100"
   );
+  const [newClassName, setNewClassName] = useState("");
   const [uploading, setUploading] = useState(false);
   const [uploadErrors, setUploadErrors] = useState<string[]>([]);
   const [exportMsg, setExportMsg] = useState<string | null>(null);
   const [enforceModelDiversity, setEnforceModelDiversity] = useState(true);
   const [minModelsPerClass, setMinModelsPerClass] = useState(5);
+  const [theme, setTheme] = useState<"dark" | "light">(
+    () => (localStorage.getItem("buvisdataextractor:theme") as "dark" | "light" | null) ?? "light"
+  );
+  const [helpOpen, setHelpOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("buvisdataextractor:theme", theme);
+  }, [theme]);
 
   const refreshStatus = () => api.datasetStatus().then((s) => setBudgets(s.budgets));
   const refreshModels = () => api.listModels().then(setModels);
@@ -39,22 +51,26 @@ export default function App() {
     });
   }, []);
 
-  // Several uploaded models warm their geometry cache in the background
-  // (see backend/app/session.py) so uploads return instantly; poll while any
-  // model is still warming so the sidebar indicator clears on its own.
+  // A model warms its geometry cache lazily - only once something actually
+  // opens it (see backend/app/session.py), not eagerly for every upload -
+  // so most models in a large library will never become geometry_warm until
+  // viewed, and "not warm yet" is their normal resting state, not a
+  // transient one. Polling on that would mean polling forever. Poll only
+  // while a warm pass is actually, currently running (bounded: it always
+  // finishes and flips geometry_warming back off).
   useEffect(() => {
-    if (models.length === 0 || models.every((m) => m.geometry_warm)) return;
+    if (models.length === 0 || !models.some((m) => m.geometry_warming)) return;
     const t = setTimeout(refreshModels, 1000);
     return () => clearTimeout(t);
   }, [models]);
 
   useEffect(() => {
-    localStorage.setItem("buvisdata:targetInput", targetInput);
+    localStorage.setItem("buvisdataextractor:targetInput", targetInput);
   }, [targetInput]);
 
   useEffect(() => {
     if (activeModelId !== null) {
-      localStorage.setItem("buvisdata:activeModelId", String(activeModelId));
+      localStorage.setItem("buvisdataextractor:activeModelId", String(activeModelId));
     }
   }, [activeModelId]);
 
@@ -131,6 +147,13 @@ export default function App() {
     setExportMsg(res.rows > 0 ? `Exported ${res.rows} rows -> ${res.path}` : "No labeled elements yet.");
   }
 
+  async function handleReconcile() {
+    const res = await api.reconcile();
+    setBudgets(res.budgets);
+    const total = Object.values(res.counts).reduce((s, n) => s + n, 0);
+    setExportMsg(`Reconciled class counts against ${total} actual labeled elements.`);
+  }
+
   async function handleModelRefresh() {
     const summary = await api.modelSummary(activeModelId!);
     setModels((prev) => prev.map((m) => (m.id === summary.id ? summary : m)));
@@ -141,10 +164,46 @@ export default function App() {
     refreshModels();
   }
 
+  async function handleAddClass() {
+    const name = newClassName.trim();
+    if (!name) return;
+    try {
+      const res = await api.addClass(name);
+      setTargetClasses(res.classes);
+      setBudgets(res.budgets);
+      setNewClassName("");
+    } catch (err) {
+      alert(String(err));
+    }
+  }
+
+  async function handleDeleteClass(name: string) {
+    if (!confirm(`Delete class "${name}"?`)) return;
+    try {
+      const res = await api.deleteClass(name, false);
+      setTargetClasses(res.classes);
+      setBudgets(res.budgets);
+    } catch (err) {
+      const message = String(err);
+      if (message.includes("labeled element")) {
+        if (!confirm(`${message}\n\nDelete anyway?`)) return;
+        try {
+          const res = await api.deleteClass(name, true);
+          setTargetClasses(res.classes);
+          setBudgets(res.budgets);
+        } catch (err2) {
+          alert(String(err2));
+        }
+        return;
+      }
+      alert(message);
+    }
+  }
+
   return (
     <div className="app-shell">
       <header className="app-header">
-        <h1>buvisdata</h1>
+        <h1>BuvisDataExtractor</h1>
         <nav className="page-tabs">
           <button className={page === "classify" ? "active" : ""} onClick={() => setPage("classify")}>
             Classify
@@ -152,10 +211,13 @@ export default function App() {
           <button className={page === "review" ? "active" : ""} onClick={() => setPage("review")}>
             Review classified
           </button>
+          <button className={page === "gallery" ? "active" : ""} onClick={() => setPage("gallery")}>
+            Mesh gallery
+          </button>
         </nav>
         <div className="header-controls">
           <label>
-            Target per class:
+            Class target:
             <input
               type="number"
               min={1}
@@ -168,8 +230,8 @@ export default function App() {
             className="diversity-toggle"
             title={
               enforceModelDiversity
-                ? `A class can only fill up to target once contributions are spread across >= ${minModelsPerClass} models`
-                : "Any single model may supply an entire class's full target"
+                ? `Diversity enforced: a class can only fill up to target once contributions are spread across >= ${minModelsPerClass} models`
+                : "Diversity off: any single model may supply an entire class's full target"
             }
           >
             <input
@@ -177,11 +239,31 @@ export default function App() {
               checked={enforceModelDiversity}
               onChange={(e) => handleToggleDiversity(e.target.checked)}
             />
-            Require &ge;{minModelsPerClass} models per class
+            Diversity
           </label>
-          <button onClick={handleExport}>Export dataset (Parquet + NPZ)</button>
+          <button
+            onClick={handleReconcile}
+            title="Recompute class counts from the actual labeled elements - fixes drift if a budget number ever looks off"
+          >
+            Reconcile
+          </button>
+          <button onClick={handleExport} title="Export the labeled dataset as Parquet + NPZ">
+            Export
+          </button>
+          <button className="help-button" onClick={() => setHelpOpen(true)} title="Guide">
+            ?
+          </button>
+          <div className="segmented-toggle" title="Switch the whole app's color theme">
+            <button className={theme === "dark" ? "active" : ""} onClick={() => setTheme("dark")}>
+              Dark
+            </button>
+            <button className={theme === "light" ? "active" : ""} onClick={() => setTheme("light")}>
+              Light
+            </button>
+          </div>
         </div>
       </header>
+      {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
       {exportMsg && <div className="export-banner">{exportMsg}</div>}
       {uploadErrors.length > 0 && (
         <div className="error-banner">
@@ -202,22 +284,63 @@ export default function App() {
               onChange={handleUpload}
               disabled={uploading}
             />
-            <div className="upload-hint">Up to {MAX_BATCH_UPLOAD} files at once</div>
             {uploading && <div>Parsing model(s)…</div>}
           </div>
 
           <div className="class-budget-list">
             <h4>Class budgets</h4>
+            <form
+              className="add-class-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleAddClass();
+              }}
+            >
+              <input
+                type="text"
+                placeholder="New class name"
+                value={newClassName}
+                onChange={(e) => setNewClassName(e.target.value)}
+              />
+              <button type="submit">Add class</button>
+            </form>
             {Object.values(budgets)
               .sort((a, b) => a.class_name.localeCompare(b.class_name))
-              .map((b) => (
-                <div key={b.class_name} className="budget-row">
-                  <span>{b.class_name}</span>
-                  <span>
-                    {b.ungated ? `${b.current_count} (unlimited)` : `${b.current_count}/${b.target_count || "?"} (${b.distinct_models} models)`}
-                  </span>
-                </div>
-              ))}
+              .map((b) => {
+                const pct =
+                  !b.ungated && b.target_count > 0
+                    ? Math.min(100, Math.round((b.current_count / b.target_count) * 100))
+                    : null;
+                return (
+                  <div key={b.class_name} className="budget-row">
+                    <div className="budget-row-main">
+                      <div className="budget-row-top">
+                        <span className="budget-name">{b.class_name}</span>
+                        <span className="budget-count">
+                          {b.ungated ? `${b.current_count} (unlimited)` : `${b.current_count}/${b.target_count || "?"}`}
+                        </span>
+                      </div>
+                      {pct !== null && (
+                        <div className="budget-progress-track">
+                          <div className="budget-progress-fill" style={{ width: `${pct}%` }} />
+                        </div>
+                      )}
+                      {!b.ungated && (
+                        <span className="budget-models">
+                          {b.distinct_models} model{b.distinct_models === 1 ? "" : "s"}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      className="class-delete-btn"
+                      title="Delete class"
+                      onClick={() => handleDeleteClass(b.class_name)}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                );
+              })}
           </div>
 
           <div className="model-list">
@@ -231,7 +354,7 @@ export default function App() {
                     <div className="model-meta">
                       {m.element_count} elements &middot; {m.labeled_count} labeled
                     </div>
-                    {!m.geometry_warm && (
+                    {m.geometry_warming && (
                       <div className="warm-progress" title="Pre-computing geometry in the background">
                         <div className="warm-progress-track">
                           <div
@@ -265,6 +388,8 @@ export default function App() {
             <ReviewPage models={models} classes={targetClasses} onChanged={handleReviewChanged} />
           )}
 
+          {page === "gallery" && <GalleryPage models={models} classes={targetClasses} />}
+
           {page === "classify" && !activeModel && (
             <div className="empty-state">
               <h3>Upload an IFC model to get started.</h3>
@@ -275,10 +400,18 @@ export default function App() {
           {page === "classify" && activeModel && (
             <>
               <div className="model-summary">
-                <strong>{activeModel.original_name}</strong> &middot; {activeModel.element_count} elements &middot;{" "}
-                {Object.entries(activeModel.unique_classes)
-                  .map(([k, v]) => `${k}:${v}`)
-                  .join(", ")}
+                <span className="model-summary-name">{activeModel.original_name}</span>
+                <span className="model-summary-count">{activeModel.element_count} elements</span>
+                <div className="model-summary-classes">
+                  {Object.entries(activeModel.unique_classes)
+                    .sort((a, b) => b[1] - a[1])
+                    .map(([k, v]) => (
+                      <span key={k} className="model-summary-chip" title={k}>
+                        {k.replace(/^Ifc/, "")}
+                        <span className="model-summary-chip-count">{v}</span>
+                      </span>
+                    ))}
+                </div>
               </div>
               <ClassifyPage
                 model={activeModel}

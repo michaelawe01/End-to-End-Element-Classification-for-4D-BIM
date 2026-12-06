@@ -24,8 +24,10 @@ def _storey_contained_global_ids(storey) -> list[str]:
 def extract_hierarchy(ifc_file: ifcopenshell.file, element) -> dict[str, Any]:
     out: dict[str, Any] = {
         "storey_name": None,
+        "container_type": None,
         "building_name": None,
         "site_name": None,
+        "facility_name": None,
         "index_in_storey": None,
         "storey_elevation": None,
         "relative_elevation_in_storey": None,
@@ -45,11 +47,21 @@ def extract_hierarchy(ifc_file: ifcopenshell.file, element) -> dict[str, Any]:
         pass
 
     try:
+        out["container_type"] = storey.is_a()
+    except Exception:
+        pass
+
+    try:
         out["storey_elevation"] = float(storey.Elevation) if storey.Elevation is not None else None
     except Exception:
         pass
 
-    # Walk up Decomposes to find building / site.
+    # Walk up Decomposes to find building / site / facility. Classic building
+    # models decompose Site -> Building -> Storey; IFC4.3 infrastructure
+    # models commonly decompose Site -> Facility (IfcBridge/IfcRoad/...) ->
+    # FacilityPart instead, with no IfcBuilding at all - building_name
+    # correctly stays None for those, while facility_name picks up the
+    # equivalent top-level container.
     try:
         current = storey
         seen = set()
@@ -59,6 +71,8 @@ def extract_hierarchy(ifc_file: ifcopenshell.file, element) -> dict[str, Any]:
                 out["building_name"] = current.Name
             if current.is_a("IfcSite"):
                 out["site_name"] = current.Name
+            if current.is_a("IfcFacility"):
+                out["facility_name"] = current.Name
             decomposes = getattr(current, "Decomposes", ()) or ()
             parent = None
             for rel in decomposes:

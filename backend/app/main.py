@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app import db
 from app.api import dataset, elements, models
 
-app = FastAPI(title="buvisdata")
+app = FastAPI(title="BuvisDataExtractor")
 
 app.add_middleware(
     CORSMiddleware,

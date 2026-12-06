@@ -7,6 +7,16 @@ interface Props {
   mesh: ElementMesh;
 }
 
+const VIEWER_BG_DARK = 0x12141a;
+const VIEWER_BG_LIGHT = 0xffffff;
+
+// Mirrors App.tsx's theme attribute, defaulting to light to match the
+// app's own light-by-default CSS.
+function viewerBackground(): THREE.Color {
+  const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+  return new THREE.Color(isDark ? VIEWER_BG_DARK : VIEWER_BG_LIGHT);
+}
+
 interface ViewerRefs {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
@@ -28,7 +38,7 @@ export default function ElementMeshViewer({ mesh }: Props) {
     if (!container) return;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x12141a);
+    scene.background = viewerBackground();
 
     const camera = new THREE.PerspectiveCamera(50, 1, 0.01, 1000);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -69,9 +79,17 @@ export default function ElementMeshViewer({ mesh }: Props) {
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(container);
 
+    // Keep the viewport background in sync with the app's light/dark toggle
+    // (App.tsx flips <html data-theme> rather than remounting the viewer).
+    const themeObserver = new MutationObserver(() => {
+      scene.background = viewerBackground();
+    });
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
     return () => {
       cancelAnimationFrame(frameId);
       resizeObserver.disconnect();
+      themeObserver.disconnect();
       controls.dispose();
       renderer.dispose();
       container.removeChild(renderer.domElement);

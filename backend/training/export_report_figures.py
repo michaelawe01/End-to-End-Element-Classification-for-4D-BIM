@@ -14,11 +14,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import matplotlib
 matplotlib.use("Agg")
+import matplotlib.colors
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
+from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
-from app.config import DATASET_DIR
+from app.config import DATASET_DIR, GEOMETRY_DIR
 
+TRAINING_DIR = DATASET_DIR / "training"
+TENSOR_DIR = TRAINING_DIR / "tensors"
 REPORTS_DIR = DATASET_DIR / "training" / "reports"
 FIGURES_DIR = Path(__file__).resolve().parent.parent.parent / "report" / "figures"
 FIGURES_DIR.mkdir(parents=True, exist_ok=True)
@@ -65,11 +70,42 @@ FAMILY_COLOR = {
     "deep_point_cloud": S[4], "deep_mesh": S[5],
     "deep_voxel_multiview": S[6], "deep_fusion_metric": S[7],
 }
-MODEL_ORDER = sorted(DATA["models"].keys(), key=lambda m: -DATA["models"][m]["accuracy"])
+
+# The 9 models actually shipped in the app (BuvisDataExtractor's classify/retrain
+# pipeline + elclassify's predictor) - every other model this training
+# pipeline produces (XGBoost, ExtraTrees, LogisticRegression, SVM_RBF, KNN,
+# GaussianNB, PointEdgeNet, PointNet, PointNet2, VoxelCNN) was part of the
+# original architecture comparison but was never wired into either app, so
+# this report now compares only the 9 that matter for a deployment
+# decision.
+IN_SCOPE_MODELS = [
+    "LightGBM_tabular", "RandomForest", "DecisionTree", "MLP_sklearn",
+    "MeshGAT", "MeshFaceNet", "MVCNN",
+    "FusionNet", "MetricEmbeddingNet_KNN",
+]
+# 3-category grouping used by the leaderboard chart specifically (see
+# fig_leaderboard) - a coarser cut than FAMILY_OF above, which still drives
+# every other multi-model chart in this report.
+GROUP_OF = {
+    "LightGBM_tabular": "Ensemble-based", "RandomForest": "Ensemble-based",
+    "DecisionTree": "Ensemble-based", "MLP_sklearn": "Ensemble-based",
+    "MeshGAT": "Mesh-based", "MeshFaceNet": "Mesh-based", "MVCNN": "Mesh-based",
+    "FusionNet": "Fusion", "MetricEmbeddingNet_KNN": "Fusion",
+}
+GROUP_COLOR = {"Ensemble-based": S[0], "Mesh-based": S[5], "Fusion": S[4]}
+
+MODEL_ORDER = sorted(
+    (m for m in DATA["models"].keys() if m in IN_SCOPE_MODELS),
+    key=lambda m: -DATA["models"][m]["accuracy"],
+)
 
 
-def savefig(fig, name):
-    fig.tight_layout()
+def savefig(fig, name, tight_layout=True):
+    # tight_layout=False for figures with manual fig.text()/subplots_adjust
+    # positioning (e.g. fig_class_examples) - tight_layout() recomputes
+    # subplot spacing and would undo that placement.
+    if tight_layout:
+        fig.tight_layout()
     fig.savefig(FIGURES_DIR / name, dpi=180, bbox_inches="tight")
     plt.close(fig)
     print(f"  wrote {name}")
@@ -78,30 +114,45 @@ def savefig(fig, name):
 def fig_class_balance():
     rows = DATA["data_evaluation"]["class_balance"]
     target = DATA["data_evaluation"]["training_target_per_class"]
+    n_used = sum(1 for r in rows if r["used_in_training"])
+    n_excluded = len(rows) - n_used
     fig, ax = plt.subplots(figsize=(8, 6))
     colors = [S[0] if r["used_in_training"] else S[5] for r in rows]
     ax.barh([r["class_name"] for r in rows][::-1], [r["labeled_count"] for r in rows][::-1], color=colors[::-1])
     ax.axvline(target, color=MUTED, linestyle="--", linewidth=1)
     ax.text(target, len(rows) - 0.3, f"target ({target})", fontsize=8, color=MUTED, ha="center")
     ax.set_xlabel("Labeled elements (ground truth)")
-    ax.set_title("Class balance across all 19 target classes")
+    ax.set_title(f"Class balance across all {len(rows)} target classes")
     handles = [plt.Rectangle((0, 0), 1, 1, color=S[0]), plt.Rectangle((0, 0), 1, 1, color=S[5])]
-    ax.legend(handles, ["used in training (12 classes)", "excluded - never reached target (7 classes)"], loc="lower right", fontsize=8)
+    ax.legend(handles, [f"used in training ({n_used} classes)", f"excluded - curatorial choice ({n_excluded} classes)"], loc="lower right", fontsize=8)
     savefig(fig, "01_class_balance.png")
 
 
+def fig_target_classes_used():
+    """Bar chart of the 24 trained classes only (unlike fig_class_balance,
+    which plots all 32 target classes), showing the actual post-sampling
+    row count each class contributed to the real training set - i.e. what
+    the models were actually trained on, not the raw ground-truth label
+    count."""
+    rows = DATA["data_evaluation"]["training_set_class_counts"]
+    fig, ax = plt.subplots(figsize=(8, 6))
+    ax.barh([r["class_name"] for r in rows][::-1], [r["training_rows"] for r in rows][::-1], color=S[0])
+    ax.set_xlabel("Number of Sample per class")
+    ax.set_title("Distribution of Training dataset per class")
+    savefig(fig, "19_target_classes_used.png")
+
+
 def fig_leaderboard():
-    fig, ax = plt.subplots(figsize=(8, 7))
+    fig, ax = plt.subplots(figsize=(8, 5))
     accs = [DATA["models"][m]["accuracy"] * 100 for m in MODEL_ORDER]
-    colors = [FAMILY_COLOR[FAMILY_OF[m]] for m in MODEL_ORDER]
+    colors = [GROUP_COLOR[GROUP_OF[m]] for m in MODEL_ORDER]
     ax.barh([MODEL_LABELS[m] for m in MODEL_ORDER][::-1], accs[::-1], color=colors[::-1])
     for i, (m, a) in enumerate(zip(MODEL_ORDER[::-1], accs[::-1])):
         ax.text(a + 0.5, i, f"{a:.1f}%", va="center", fontsize=8)
     ax.set_xlabel("Accuracy (%)")
     ax.set_xlim(0, 108)
-    ax.set_title("Leaderboard - accuracy across all 19 models")
-    legend_handles = [plt.Rectangle((0, 0), 1, 1, color=c) for c in FAMILY_COLOR.values()]
-    ax.legend(legend_handles, [f.replace("_", " ") for f in FAMILY_COLOR.keys()], loc="center left", bbox_to_anchor=(1.01, 0.5), fontsize=7, ncol=1)
+    legend_handles = [plt.Rectangle((0, 0), 1, 1, color=c) for c in GROUP_COLOR.values()]
+    ax.legend(legend_handles, list(GROUP_COLOR.keys()), loc="center left", bbox_to_anchor=(1.01, 0.5), fontsize=9)
     savefig(fig, "02_leaderboard.png")
 
 
@@ -159,8 +210,94 @@ def fig_f1_heatmap():
     savefig(fig, "04_f1_heatmap.png")
 
 
+def _pick_example_mesh(class_name: str):
+    """One representative element's verts/faces for class_name - a test-set
+    row (so it's an element the models were actually scored on, not one
+    they trained on), picked deterministically (lowest element key)."""
+    df = pd.read_parquet(TRAINING_DIR / "tabular.parquet")
+    test_keys = set(np.load(TENSOR_DIR / "test.npz", allow_pickle=True)["keys"].tolist())
+    candidates = df[(df["label"] == class_name) & (df["key"].isin(test_keys))].sort_values("key")
+    row = candidates.iloc[0]
+    npz_path = GEOMETRY_DIR.parent / row["geometry_npz_path"]
+    with np.load(npz_path) as d:
+        return d["verts"], d["faces"]
+
+
+def _render_mesh(ax, verts: np.ndarray, faces: np.ndarray, base_color: str):
+    """Flat-shaded static render of one element's mesh - a simplified,
+    non-interactive stand-in for the app's own Three.js viewers (same
+    faces/verts data, same blue-ish base material), since a report figure
+    doesn't need the real viewer's camera controls, just a representative
+    snapshot."""
+    tris = verts[faces]  # (n_faces, 3, 3)
+    v1, v2 = tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]
+    normals = np.cross(v1, v2)
+    norms = np.linalg.norm(normals, axis=1, keepdims=True)
+    normals = np.divide(normals, norms, out=np.zeros_like(normals), where=norms > 0)
+    light_dir = np.array([0.4, -0.5, 0.75]); light_dir /= np.linalg.norm(light_dir)
+    shade = 0.45 + 0.55 * np.clip(normals @ light_dir, 0, 1)
+
+    base_rgb = np.array(matplotlib.colors.to_rgb(base_color))
+    face_colors = np.clip(base_rgb[None, :] * shade[:, None], 0, 1)
+
+    coll = Poly3DCollection(tris, facecolors=face_colors, edgecolor=(0, 0, 0, 0.15), linewidths=0.3)
+    ax.add_collection3d(coll)
+
+    mins, maxs = verts.min(axis=0), verts.max(axis=0)
+    center, half_range = (mins + maxs) / 2, max((maxs - mins).max() / 2, 1e-6)
+    ax.set_xlim(center[0] - half_range, center[0] + half_range)
+    ax.set_ylim(center[1] - half_range, center[1] + half_range)
+    ax.set_zlim(center[2] - half_range, center[2] + half_range)
+    ax.set_box_aspect((1, 1, 1))
+    ax.view_init(elev=22, azim=-60)
+    ax.set_xticks([]); ax.set_yticks([]); ax.set_zticks([])
+    ax.set_axis_off()
+
+
+def fig_class_examples():
+    """Representative mesh images for the 3 best- and 3 worst-performing
+    classes (by macro-averaged F1 across the 9 in-scope models) - a visual
+    companion to the F1 heatmap above: what does an "easy" vs. "hard"
+    element actually look like, not just its score."""
+    classes = DATA["class_names"]
+    avg_f1 = {c: np.mean([DATA["models"][m]["per_class"][c]["f1"] for m in MODEL_ORDER]) for c in classes}
+    ranked = sorted(classes, key=lambda c: -avg_f1[c])
+    good, poor = ranked[:3], ranked[-3:]
+
+    # 4-row GridSpec (banner / meshes / banner / meshes) rather than a plain
+    # 2x3 grid with fig.text() banners overlaid - overlaid banners collided
+    # with the row-2 subplot titles since both land at the same figure
+    # height; dedicated (short) banner rows can't collide with anything.
+    fig = plt.figure(figsize=(11, 8.5))
+    gs = fig.add_gridspec(4, 3, height_ratios=[0.12, 1, 0.12, 1], hspace=0.5)
+
+    for col, cls in enumerate(good):
+        ax = fig.add_subplot(gs[1, col], projection="3d")
+        verts, faces = _pick_example_mesh(cls)
+        _render_mesh(ax, verts, faces, S[1])
+        ax.set_title(f"{cls}  (F1={avg_f1[cls]:.2f})", fontsize=10, color=S[1])
+    for col, cls in enumerate(poor):
+        ax = fig.add_subplot(gs[3, col], projection="3d")
+        verts, faces = _pick_example_mesh(cls)
+        _render_mesh(ax, verts, faces, S[5])
+        ax.set_title(f"{cls}  (F1={avg_f1[cls]:.2f})", fontsize=10, color=S[5])
+
+    for gs_row, label, color in [(0, "Best-performing classes", S[1]), (2, "Worst-performing classes", S[5])]:
+        banner_ax = fig.add_subplot(gs[gs_row, :])
+        banner_ax.axis("off")
+        banner_ax.text(0.5, 0.5, label, ha="center", va="center", fontsize=13, weight="bold", color=color, transform=banner_ax.transAxes)
+    savefig(fig, "20_class_examples.png", tight_layout=False)
+
+
 def fig_confusion_matrices():
-    picks = [MODEL_ORDER[0], "MeshFaceNet" if "MeshFaceNet" in DATA["models"] else MODEL_ORDER[1], "ExtraTrees"]
+    # One representative per part (d)'s 3-category grouping (best-of-group
+    # by accuracy) rather than an "overall top 3", so the 3 panels actually
+    # show 3 qualitatively different error patterns instead of 2 ensemble
+    # models and whichever happened to rank 3rd overall.
+    picks = [
+        max((m for m in MODEL_ORDER if GROUP_OF[m] == group), key=lambda m: DATA["models"][m]["accuracy"])
+        for group in ["Ensemble-based", "Mesh-based", "Fusion"]
+    ]
     classes = DATA["class_names"]
     fig, axes = plt.subplots(1, 3, figsize=(15, 5))
     for ax, m in zip(axes, picks):
@@ -197,23 +334,6 @@ def fig_feature_correlation_and_importance():
     savefig(fig, "06_correlation_and_importance.png")
 
 
-def fig_leak_diagnostic():
-    diag = DATA["pset_leak_diagnostic"]
-    models = list(diag.keys())
-    variants = [("full", "Full feature set", S[0]), ("pset_values_no_missing_flags", "Pset values, no missing-flags", S[2]), ("no_pset", "No Pset columns", S[5])]
-    fig, ax = plt.subplots(figsize=(7, 4.5))
-    x = np.arange(len(models)); width = 0.25
-    for i, (key, label, color) in enumerate(variants):
-        vals = [diag[m][key] * 100 for m in models]
-        ax.bar(x + (i - 1) * width, vals, width, label=label, color=color)
-    ax.set_xticks(x); ax.set_xticklabels(models)
-    ax.set_ylim(85, 101)
-    ax.set_ylabel("Accuracy (%)")
-    ax.set_title("Pset-leakage diagnostic")
-    ax.legend(fontsize=7)
-    savefig(fig, "07_leak_diagnostic.png")
-
-
 def fig_learning_curve():
     lc = DATA["learning_curve"]
     fig, ax = plt.subplots(figsize=(7, 4.5))
@@ -234,7 +354,7 @@ def fig_agreement_and_disagreement():
     axes[0].set_xticks(range(len(sorted_names))); axes[0].set_xticklabels([MODEL_LABELS[m] for m in sorted_names], rotation=90, fontsize=6)
     axes[0].set_yticks(range(len(sorted_names))); axes[0].set_yticklabels([MODEL_LABELS[m] for m in sorted_names], fontsize=6)
     fig.colorbar(im, ax=axes[0], shrink=0.8)
-    axes[0].set_title("Model agreement (pairwise, all 19)")
+    axes[0].set_title(f"Model agreement (pairwise, all {len(sorted_names)})")
 
     dis = DATA["model_agreement"]["per_class_disagreement_rate"]
     classes_sorted = sorted(dis.keys(), key=lambda c: -dis[c])
@@ -263,12 +383,13 @@ def fig_tsne():
     classes = DATA["class_names"]
     fig, ax = plt.subplots(figsize=(8, 7))
     xs, ys, labels = np.array(tsne["x"]), np.array(tsne["y"]), np.array(tsne["label"])
-    markers = ["o", "^"]
+    markers = ["o", "^", "s", "D", "P", "X"]  # cycles every 8 classes (len(S)) - covers up to 48 classes
     for i, cls in enumerate(classes):
         mask = labels == cls
         ax.scatter(xs[mask], ys[mask], s=10, color=S[i % 8], marker=markers[i // 8], label=cls, alpha=0.75)
     ax.legend(fontsize=7, loc="upper right", markerscale=1.5, ncol=2)
-    ax.set_title("t-SNE projection of the 129-dim tabular feature space")
+    n_features = DATA["data_evaluation"]["features_excerpt"]["total_engineered_features"]
+    ax.set_title(f"t-SNE projection of the {n_features}-dim tabular feature space")
     ax.set_xticks([]); ax.set_yticks([])
     savefig(fig, "11_tsne.png")
 
@@ -327,11 +448,22 @@ def fig_latency():
 
 
 def fig_training_cost():
+    # Deep nets have TWO entries in training_cost.json: a legacy Keras/CPU
+    # one under the plain name, and the real one actually used in
+    # production under "<name>_torch_gpu" (see train_geometry_torch.py /
+    # train_metric_torch.py) - the GPU entry must win when both exist, or
+    # this chart silently shows stale CPU-era numbers for every deep net
+    # (caught here: FusionNet's plain entry was still its pre-retrain,
+    # 129-feature-era CPU timing).
     cost = DATA.get("training_cost") or {}
-    available = [m for m in MODEL_ORDER if m in cost]
-    sorted_models = sorted(available, key=lambda m: -cost[m]["training_time_s"])
+
+    def cost_for(m):
+        return cost.get(f"{m}_torch_gpu") or cost.get(m)
+
+    available = [m for m in MODEL_ORDER if cost_for(m)]
+    sorted_models = sorted(available, key=lambda m: -cost_for(m)["training_time_s"])
     fig, ax = plt.subplots(figsize=(8, 7))
-    times = [cost[m]["training_time_s"] for m in sorted_models]
+    times = [cost_for(m)["training_time_s"] for m in sorted_models]
     colors = [FAMILY_COLOR[FAMILY_OF[m]] for m in sorted_models]
     ax.barh([MODEL_LABELS[m] for m in sorted_models][::-1], times[::-1], color=colors[::-1])
     ax.set_xscale("log")
@@ -357,7 +489,7 @@ def fig_permutation_and_shap():
 
 def fig_robustness():
     rob = DATA["robustness"]
-    tabular_models = [k for k in rob.keys() if k != "_meta"]
+    tabular_models = [k for k in rob.keys() if k != "_meta" and k in IN_SCOPE_MODELS]
     sorted_models = sorted(tabular_models, key=lambda m: -rob[m]["accuracy_mean"])
 
     fig, ax = plt.subplots(figsize=(10, 6))
@@ -376,15 +508,35 @@ def fig_robustness():
     savefig(fig, "17_robustness.png")
 
 
+def fig_hp_instance_comparison():
+    hp = DATA.get("hp_instance_comparison")
+    if not hp:
+        print("  (skipping 21_hp_instance_comparison.png - hp_instance_comparison.json not found)")
+        return
+    instances = hp["instances"]
+    x = np.arange(len(instances))
+    fig, ax = plt.subplots(figsize=(8, 5.5))
+    for i, (m, accs) in enumerate(hp["models"].items()):
+        ax.plot(x, [a * 100 for a in accs], "o-", color=S[i % len(S)], label=MODEL_LABELS.get(m, m), linewidth=2, markersize=6)
+    ax.set_xticks(x); ax.set_xticklabels([f"Instance {i+1}" for i in range(len(instances))])
+    ax.set_ylabel("Test accuracy (%)")
+    ax.legend(fontsize=8, loc="center left", bbox_to_anchor=(1.01, 0.5))
+    savefig(fig, "21_hp_instance_comparison.png")
+
+
 def main():
     print(f"Writing figures to {FIGURES_DIR}")
     fig_class_balance()
+    fig_target_classes_used()
     fig_leaderboard()
     fig_roc_pr()
     fig_f1_heatmap()
+    fig_class_examples()
     fig_confusion_matrices()
     fig_feature_correlation_and_importance()
-    fig_leak_diagnostic()
+    # fig_leak_diagnostic() dropped: that diagnostic only ever covered
+    # LogisticRegression and SVM_RBF, neither of which is in this report's
+    # 9-model scope anymore.
     fig_learning_curve()
     fig_agreement_and_disagreement()
     fig_calibration_curve()
@@ -395,6 +547,7 @@ def main():
     fig_training_cost()
     fig_permutation_and_shap()
     fig_robustness()
+    fig_hp_instance_comparison()
     print("done.")
 
 

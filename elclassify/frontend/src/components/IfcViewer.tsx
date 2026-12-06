@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import * as OBC from "@thatopen/components";
 import * as FRAGS from "@thatopen/fragments";
@@ -33,6 +33,7 @@ export default function IfcViewer({ file, highlightGlobalIds, onPick }: Props) {
   const refs = useRef<SceneRefs | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; localId: number } | null>(null);
 
   // One-time scene setup. The wasm/worker config MUST finish (awaited, not
   // fire-and-forget) before any load() call, otherwise IfcLoader can fall
@@ -47,6 +48,7 @@ export default function IfcViewer({ file, highlightGlobalIds, onPick }: Props) {
 
     world.scene = new OBC.SimpleScene(components);
     world.renderer = new OBC.SimpleRenderer(components, container);
+    world.renderer.showLogo = false;
     world.camera = new OBC.OrthoPerspectiveCamera(components);
 
     world.scene.setup();
@@ -107,16 +109,77 @@ export default function IfcViewer({ file, highlightGlobalIds, onPick }: Props) {
       if (guid) onPickRef.current(guid);
     };
 
+    // Right-click: raycast at the click point and open a small context menu
+    // (Hide / Isolate / Show all) for whatever element was under the cursor,
+    // instead of the browser's native menu.
+    const onContextMenu = async (e: MouseEvent) => {
+      e.preventDefault();
+      const sceneRefs = refs.current;
+      if (!sceneRefs || !sceneRefs.model) return;
+
+      const mouse = new THREE.Vector2(e.clientX, e.clientY);
+      const result = await sceneRefs.fragments.raycast({
+        camera: sceneRefs.world.camera.three,
+        mouse,
+        dom: canvas,
+      });
+      setContextMenu(result ? { x: e.clientX, y: e.clientY, localId: result.localId } : null);
+    };
+
     canvas.addEventListener("pointerdown", onPointerDown);
     canvas.addEventListener("pointerup", onPointerUp);
+    canvas.addEventListener("contextmenu", onContextMenu);
 
     return () => {
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointerup", onPointerUp);
+      canvas.removeEventListener("contextmenu", onContextMenu);
       components.dispose();
       refs.current = null;
     };
   }, []);
+
+  // Close the context menu on any left-click elsewhere, Escape, or when the
+  // loaded file changes.
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = () => setContextMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [contextMenu]);
+
+  useEffect(() => {
+    setContextMenu(null);
+  }, [file]);
+
+  async function hideElement(localId: number) {
+    const sceneRefs = refs.current;
+    if (!sceneRefs?.model) return;
+    await sceneRefs.model.setVisible([localId], false);
+    await sceneRefs.fragments.core.update(true);
+  }
+
+  async function isolateElement(localId: number) {
+    const sceneRefs = refs.current;
+    if (!sceneRefs?.model) return;
+    await sceneRefs.model.setVisible(undefined, false);
+    await sceneRefs.model.setVisible([localId], true);
+    await sceneRefs.fragments.core.update(true);
+  }
+
+  async function showAllElements() {
+    const sceneRefs = refs.current;
+    if (!sceneRefs?.model) return;
+    await sceneRefs.model.resetVisible();
+    await sceneRefs.fragments.core.update(true);
+  }
 
   // Load the selected File's bytes whenever it changes.
   useEffect(() => {
@@ -195,5 +258,26 @@ export default function IfcViewer({ file, highlightGlobalIds, onPick }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file, highlightGlobalIds]);
 
-  return <div ref={containerRef} style={{ width: "100%", height: "100%" }} />;
+  return (
+    <>
+      <div ref={containerRef} style={{ width: "100%", height: "100%" }} />
+      {contextMenu && (
+        <div
+          className="viewer-context-menu"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <button onClick={() => { hideElement(contextMenu.localId); setContextMenu(null); }}>
+            Hide element
+          </button>
+          <button onClick={() => { isolateElement(contextMenu.localId); setContextMenu(null); }}>
+            Isolate element
+          </button>
+          <button onClick={() => { showAllElements(); setContextMenu(null); }}>
+            Show all
+          </button>
+        </div>
+      )}
+    </>
+  );
 }
