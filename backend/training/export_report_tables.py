@@ -1,6 +1,6 @@
 """Generates LaTeX longtable snippets from report_data.json - \\input{}'d
 by report/report.tex, so every number in the LaTeX report traces back to
-the exact same JSON as the HTML report and the chart figures."""
+the exact same JSON as the chart figures."""
 import json
 import sys
 from pathlib import Path
@@ -8,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.config import DATASET_DIR
+from training.full_evaluation import MODEL_FAMILY
 
 REPORTS_DIR = DATASET_DIR / "training" / "reports"
 TABLES_DIR = Path(__file__).resolve().parent.parent.parent / "report" / "tables"
@@ -17,38 +18,25 @@ DATA = json.loads((REPORTS_DIR / "report_data.json").read_text(encoding="utf-8")
 
 MODEL_LABELS = {
     "LightGBM_tabular": "LightGBM", "XGBoost": "XGBoost",
-    "RandomForest": "Random Forest", "ExtraTrees": "Extra Trees", "DecisionTree": "Decision Tree",
-    "LogisticRegression": "Logistic Regression", "SVM_RBF": "SVM (RBF)",
-    "KNN": "k-NN", "GaussianNB": "Gaussian NB", "MLP_sklearn": "MLP (sklearn)",
-    "PointEdgeNet": "PointEdgeNet", "PointNet": "PointNet", "PointNet2": "PointNet++",
-    "MeshFaceNet": "MeshFaceNet", "MeshGAT": "MeshGAT",
-    "VoxelCNN": "VoxelCNN", "MVCNN": "MVCNN",
-    "FusionNet": "FusionNet", "MetricEmbeddingNet_KNN": "Metric Embed. + k-NN",
+    "RandomForest": "Random Forest", "DecisionTree": "Decision Tree", "MLP_sklearn": "MLP (sklearn)",
+    "FusionNetMV": "FusionNetMV", "ContextGNN": "ContextGNN", "StackingEnsemble": "Stacking Ensemble",
 }
 FAMILY_LABELS = {
-    "tabular_boosting": "Tabular -- boosting", "tabular_tree_ensemble": "Tabular -- tree ensemble",
-    "tabular_linear_kernel": "Tabular -- linear/kernel", "tabular_other": "Tabular -- instance/other",
-    "deep_point_cloud": "Deep -- point cloud", "deep_mesh": "Deep -- mesh",
-    "deep_voxel_multiview": "Deep -- voxel/multi-view", "deep_fusion_metric": "Deep -- fusion/metric",
+    "tabular_boosting": "Tabular -- boosting", "tabular_ensemble": "Tabular -- bagging ensemble",
+    "tabular_tree": "Tabular -- single tree", "tabular_neural": "Tabular -- neural",
+    "deep_fusion_mv": "Deep -- fusion (mesh + tabular + multiview)",
+    "deep_graph_context": "Deep -- graph/context", "ensemble_meta": "Meta -- stacking",
 }
-FAMILY_OF = {
-    "LightGBM_tabular": "tabular_boosting", "XGBoost": "tabular_boosting",
-    "RandomForest": "tabular_tree_ensemble", "ExtraTrees": "tabular_tree_ensemble", "DecisionTree": "tabular_tree_ensemble",
-    "LogisticRegression": "tabular_linear_kernel", "SVM_RBF": "tabular_linear_kernel",
-    "KNN": "tabular_other", "GaussianNB": "tabular_other", "MLP_sklearn": "tabular_other",
-    "PointEdgeNet": "deep_point_cloud", "PointNet": "deep_point_cloud", "PointNet2": "deep_point_cloud",
-    "MeshFaceNet": "deep_mesh", "MeshGAT": "deep_mesh",
-    "VoxelCNN": "deep_voxel_multiview", "MVCNN": "deep_voxel_multiview",
-    "FusionNet": "deep_fusion_metric", "MetricEmbeddingNet_KNN": "deep_fusion_metric",
-}
-# The 9 models actually shipped in the app - see export_report_figures.py's
-# IN_SCOPE_MODELS for the full rationale; kept in sync with it by hand
-# since these are independent CLI scripts with no shared config module.
-IN_SCOPE_MODELS = [
-    "LightGBM_tabular", "RandomForest", "DecisionTree", "MLP_sklearn",
-    "MeshGAT", "MeshFaceNet", "MVCNN",
-    "FusionNet", "MetricEmbeddingNet_KNN",
-]
+# This report's comparison is deliberately narrowed to 4 models: XGBoost
+# (the strongest standalone tabular/classical model - see the superseded
+# 8-model report for why LightGBM/RandomForest/DecisionTree/MLP were
+# dropped from the top-level comparison; RandomForest and LightGBM still
+# run as StackingEnsemble's base models under the hood, just not reported
+# standalone here), FusionNetMV, ContextGNN, and StackingEnsemble. Which of
+# these 4 elclassify actually ships is a separate deployment decision made
+# after these results (see report.tex's "Deployment" section), not baked
+# into this table.
+IN_SCOPE_MODELS = ["XGBoost", "FusionNetMV", "ContextGNN", "StackingEnsemble"]
 MODEL_ORDER = sorted(
     (m for m in DATA["models"].keys() if m in IN_SCOPE_MODELS),
     key=lambda m: -DATA["models"][m]["accuracy"],
@@ -57,6 +45,7 @@ MODEL_ORDER = sorted(
 
 def esc(s):
     s = str(s)
+    s = s.replace("�", "?")
     for a, b in [("\\", r"\textbackslash{}"), ("&", r"\&"), ("%", r"\%"), ("_", r"\_"),
                  ("#", r"\#"), ("$", r"\$"), ("{", r"\{"), ("}", r"\}")]:
         s = s.replace(a, b)
@@ -72,7 +61,7 @@ def table_results():
     rows = []
     for i, m in enumerate(MODEL_ORDER, 1):
         d = DATA["models"][m]
-        rows.append(f"{i} & {esc(MODEL_LABELS[m])} & {esc(FAMILY_LABELS[FAMILY_OF[m]])} & "
+        rows.append(f"{i} & {esc(MODEL_LABELS[m])} & {esc(FAMILY_LABELS[MODEL_FAMILY[m]])} & "
                      f"{d['accuracy']*100:.2f}\\% & {d['macro_precision']*100:.2f}\\% & "
                      f"{d['macro_recall']*100:.2f}\\% & {d['macro_f1']*100:.2f}\\% & {d['macro_roc_auc']:.4f} \\\\")
     write("results.tex", r"""\begin{longtable}{rlllllll}
@@ -89,8 +78,14 @@ def table_complexity():
         c = DATA["architecture"]["complexity"][m]
         params = c.get("total_params", c.get("param_count"))
         f1 = DATA["models"][m]["macro_f1"]
-        eff = f1 / (params / 1e6)
-        rows.append(f"{esc(MODEL_LABELS[m])} & {params:,} & {c['file_size_mb']:.2f} & {f1*100:.1f}\\% & {eff:.2f} \\\\")
+        if params:
+            eff = f"{f1 / (params / 1e6):.2f}"
+            params_str = f"{params:,}"
+        else:
+            eff, params_str = "n/a", "n/a (see note)"
+        size = c.get("file_size_mb")
+        size_str = f"{size:.2f}" if size is not None else "n/a"
+        rows.append(f"{esc(MODEL_LABELS[m])} & {params_str} & {size_str} & {f1*100:.1f}\\% & {eff} \\\\")
     write("complexity.tex", r"""\begin{longtable}{lrrrr}
 \toprule
 Model & Parameters$^*$ & File size (MB) & Macro F1 & F1 per M params \\
@@ -99,7 +94,7 @@ Model & Parameters$^*$ & File size (MB) & Macro F1 & F1 per M params \\
 """ + "\n".join(rows) + r"""
 \bottomrule
 \end{longtable}
-{\footnotesize $^*$Not comparable across model \emph{types} -- see Section~\ref{sec:complexity}.}
+{\footnotesize $^*$Not comparable across model \emph{types} -- see Section~\ref{sec:complexity}. StackingEnsemble's parameters are the sum of its 4 base models plus its meta-learner.}
 """)
 
 
@@ -107,19 +102,28 @@ def table_latency():
     rows = []
     for m in MODEL_ORDER:
         t = DATA["architecture"]["inference_timing"][m]
-        rows.append(f"{esc(MODEL_LABELS[m])} & {t['single_element_mean_ms']:.2f} & {t['single_element_median_ms']:.2f} & "
-                     f"{t['single_element_p95_ms']:.2f} & {t['single_element_p99_ms']:.2f} & {t['batch_throughput_per_s']:.0f} \\\\")
+        if "single_element_mean_ms" in t:
+            rows.append(f"{esc(MODEL_LABELS[m])} & {t['single_element_mean_ms']:.2f} & {t['single_element_median_ms']:.2f} & "
+                         f"{t['single_element_p95_ms']:.2f} & {t['single_element_p99_ms']:.2f} & {t['batch_throughput_per_s']:.0f} \\\\")
+        elif "whole_graph_forward_mean_ms" in t:
+            rows.append(f"{esc(MODEL_LABELS[m])} & \\multicolumn{{4}}{{l}}{{whole-graph forward: "
+                         f"{t['whole_graph_forward_mean_ms']:.1f}~ms $\\pm$ {t['whole_graph_forward_std_ms']:.1f}~ms "
+                         f"({t['n_nodes']:,} nodes, transductive -- see note)}} & n/a \\\\")
+        else:
+            rows.append(f"{esc(MODEL_LABELS[m])} & \\multicolumn{{4}}{{l}}{{batch only, see note}} & {t.get('batch_throughput_per_s', 0):.0f} \\\\")
     write("latency.tex", r"""\begin{longtable}{lrrrrr}
 \toprule
 Model & Mean (ms) & Median (ms) & P95 (ms) & P99 (ms) & Throughput (elem/s) \\
 \midrule
 \endhead
-""" + "\n".join(rows) + "\n\\bottomrule\n\\end{longtable}\n")
+""" + "\n".join(rows) + r"""
+\bottomrule
+\end{longtable}
+{\footnotesize ContextGNN is transductive -- there is no per-element call, only a whole-graph forward pass; its cost is reported separately. StackingEnsemble's throughput includes running all 4 base models plus the meta-learner.}
+""")
 
 
 def table_training_cost():
-    # See export_report_figures.py's fig_training_cost() for why the
-    # "_torch_gpu"-suffixed entry must be preferred over the plain-named one.
     cost = DATA.get("training_cost") or {}
     rows = []
     for m in MODEL_ORDER:
@@ -168,7 +172,7 @@ Model & Random-split accuracy & Held-out-project accuracy & Drop \\
 """ + "\n".join(rows) + f"""
 \\bottomrule
 \\end{{longtable}}
-{{\\footnotesize 5-fold GroupKFold by source IFC file, {rob['_meta']['n_projects']} distinct projects, {rob['_meta']['n_elements']} elements.}}
+{{\\footnotesize 5-fold GroupKFold by source IFC file, {rob['_meta']['n_projects']} distinct projects, {rob['_meta']['n_elements']} elements. Of this report's 4 compared models, only XGBoost has this measured directly -- see Section~\\ref{{sec:scope}} for why FusionNetMV/ContextGNN/StackingEnsemble aren't included here.}}
 """)
 
 
@@ -186,10 +190,10 @@ Model & Architecture & Hyperparameters & Input features \\
 """ + "\n".join(rows) + "\n\\bottomrule\n\\end{longtable}\n")
 
 
-# Raw columns deliberately never turned into one of the 127 engineered
-# features, transcribed from training/data.py's module docstring (the
-# authoritative source for what's excluded and why) - not derived from
-# report_data.json since that file only ever records what WAS kept.
+# Raw columns deliberately never turned into an engineered feature,
+# transcribed from training/data.py's module docstring (the authoritative
+# source for what's excluded and why) - not derived from report_data.json
+# since that file only ever records what WAS kept.
 DROPPED_RAW_COLUMNS = {
     "Authoring-tool label leakage (would let the model trivially learn \"ifc_class = answer\")":
         ["ifc_class", "predefined_type", "object_type", "name"],
@@ -201,11 +205,6 @@ DROPPED_RAW_COLUMNS = {
 
 
 def table_feature_list():
-    # 2 columns at \footnotesize - some of the Pset-derived names (e.g.
-    # pset_Pset_StairFlightCommon_TreadLengthAtInnerSide_missing, 58 chars)
-    # are long enough that 3 columns at normal size overflowed the page
-    # margin; this combination was checked against the actual longest
-    # names in this dataset, not just the typical ones.
     names = DATA["data_evaluation"]["features_excerpt"]["engineered_feature_names"]
     ncols = 2
     nrows = -(-len(names) // ncols)
@@ -235,6 +234,45 @@ def table_feature_list():
     write("feature_list.tex", table + "\n" + dropped_block)
 
 
+def table_dataset_stats():
+    ds = DATA["data_evaluation"]["dataset_stats"]
+    rows = [
+        ("Total labeled elements pooled for training", f"{ds['total_samples']:,}"),
+        ("Distinct source IFC models", f"{ds['total_source_models']}"),
+        ("Train split", f"{ds['train_count']:,}"),
+        ("Test split", f"{ds['test_count']:,}"),
+        ("Split method", f"{int((1 - ds['split_test_size']) * 100)}/{int(ds['split_test_size'] * 100)}, "
+                          f"stratified by {ds['split_stratified_by']}, seed {ds['split_seed']}"),
+    ]
+    body = "\n".join(f"{esc(k)} & {esc(v)} \\\\" for k, v in rows)
+    write("dataset_stats.tex", r"""\begin{tabular}{lr}
+\toprule
+Metric & Value \\
+\midrule
+""" + body + "\n\\bottomrule\n\\end{tabular}\n")
+
+
+def table_source_models():
+    models = DATA["data_evaluation"]["dataset_stats"]["source_models"]
+    n_total = len(models)
+    n_elements = sum(m["element_count"] for m in models)
+    rows = [f"{esc(m['source_filename'])} & {m['element_count']:,} \\\\" for m in models]
+    write("source_models.tex", r"""{\footnotesize
+\begin{longtable}{p{12cm}r}
+\caption{Source IFC models contributing to the pooled training/test dataset (""" + f"{n_total} models, {n_elements:,} elements" + r""").}
+\label{tab:source_models}\\
+\toprule
+Source IFC model & Elements \\
+\midrule
+\endfirsthead
+\multicolumn{2}{l}{\tablename~\thetable{} -- continued} \\
+\toprule
+Source IFC model & Elements \\
+\midrule
+\endhead
+""" + "\n".join(rows) + "\n\\bottomrule\n\\end{longtable}\n}\n")
+
+
 def table_class_balance():
     rows = []
     for r in DATA["data_evaluation"]["class_balance"]:
@@ -248,50 +286,6 @@ Class & Labeled elements & Used in training \\
 """ + "\n".join(rows) + "\n\\bottomrule\n\\end{longtable}\n")
 
 
-def table_hp_instances():
-    hp = DATA.get("hp_instance_comparison")
-    if not hp:
-        return
-    hps = hp["instance_hyperparameters"]
-    rows = []
-    for group_label, instances in hps.items():
-        for inst in instances:
-            params = ", ".join(f"{k}={v}" for k, v in inst.items() if k != "name")
-            rows.append(f"{esc(inst['name'])} & {esc(group_label)} & {esc(params)} \\\\")
-    write("hp_instances.tex", r"""\begin{longtable}{p{4.2cm}p{5cm}p{6cm}}
-\toprule
-Instance & Applies to & Hyperparameters \\
-\midrule
-\endhead
-""" + "\n".join(rows) + "\n\\bottomrule\n\\end{longtable}\n")
-
-
-def table_hp_instance_results():
-    hp = DATA.get("hp_instance_comparison")
-    if not hp:
-        return
-    instances = hp["instances"]
-    rows = []
-    for m, accs in hp["models"].items():
-        best_idx = max(range(len(accs)), key=lambda i: accs[i])
-        cells = " & ".join(
-            (f"\\textbf{{{a*100:.1f}\\%}}" if i == best_idx else f"{a*100:.1f}\\%")
-            for i, a in enumerate(accs)
-        )
-        rows.append(f"{esc(MODEL_LABELS.get(m, m))} & {cells} \\\\")
-    header = " & ".join(f"Inst. {i+1}" for i in range(len(instances)))
-    write("hp_instance_results.tex", r"""\begin{longtable}{l""" + "r" * len(instances) + r"""}
-\toprule
-Model & """ + header + r""" \\
-\midrule
-\endhead
-""" + "\n".join(rows) + r"""
-\bottomrule
-\end{longtable}
-{\footnotesize Bold = best instance for that model. 15-epoch runs (see caveat in text) - not comparable to this report's main leaderboard.}
-""")
-
-
 def main():
     print(f"Writing tables to {TABLES_DIR}")
     table_results()
@@ -301,10 +295,10 @@ def main():
     table_calibration()
     table_robustness()
     table_documentation()
+    table_dataset_stats()
+    table_source_models()
     table_class_balance()
     table_feature_list()
-    table_hp_instances()
-    table_hp_instance_results()
     print("done.")
 
 

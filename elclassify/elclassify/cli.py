@@ -11,9 +11,9 @@ from elclassify.registry import list_models
 def main() -> None:
     parser = argparse.ArgumentParser(prog="elclassify", description="Classify every element in an IFC file.")
     parser.add_argument("ifc_path", nargs="?", help="Path to an .ifc file")
-    parser.add_argument("--model", default="MeshFaceNet", help="Model name (see --list-models)")
+    parser.add_argument("--model", default="XGBoost", help="Model name (see --list-models)")
     parser.add_argument("--class", dest="target_class", default=None, help="Only report this class, with match count")
-    parser.add_argument("--list-models", action="store_true", help="List the 15 available models and exit")
+    parser.add_argument("--list-models", action="store_true", help="List the 5 available models and exit")
     args = parser.parse_args()
 
     if args.list_models:

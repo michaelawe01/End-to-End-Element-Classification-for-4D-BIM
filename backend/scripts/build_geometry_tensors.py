@@ -138,7 +138,11 @@ def main():
         points_out, faces_out, neighbors_out, labels_out, keys_out = [], [], [], [], []
         for i in idxs:
             entry = manifest[i]
-            mesh = storage.load_mesh_arrays(entry["geometry_npz_path"])
+            try:
+                mesh = storage.load_mesh_arrays(entry["geometry_npz_path"])
+            except FileNotFoundError:
+                print(f"SKIP (npz file missing on disk): {entry['key']}")
+                continue
             if "verts" not in mesh or "faces" not in mesh:
                 print(f"SKIP (empty/missing npz, no verts or faces stored): {entry['key']}")
                 continue

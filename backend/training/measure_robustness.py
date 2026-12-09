@@ -7,14 +7,16 @@ tool's naming convention, a particular Pset-population pattern) rather
 than genuinely general geometry/property signal - GroupKFold grouped by
 source IFC file is a much stronger test of that.
 
-Scoped to the 10 tabular-input models (LightGBM + the 9 classical ML
-models): their features are already fully computed in the Parquet, so a
-fold just needs a different row subset. The 9 geometry-input deep nets
-would need their mesh/point/voxel/multi-view tensors rebuilt per fold
-(each fold has a different train/test partition) - a legitimate several-
-times-the-training-cost undertaking, deferred here as future work (see
-the report's "scope and limitations" section) rather than attempted
-hastily.
+Scoped to this report's 5 tabular-input classical models (LightGBM,
+XGBoost, RandomForest, DecisionTree, MLP_sklearn): their features are
+already fully computed in the Parquet, so a fold just needs a different
+row subset. FusionNetMV and ContextGNN would each need their mesh/
+multiview tensors or relationship graph rebuilt per fold - see
+measure_robustness_full8.py for that version (correct, but a direct
+benchmark of FusionNetMV's CPU forward+backward pass measured ~100-200s/
+epoch on this machine - a 5-fold retrain of it is a multi-hour job, deferred
+here as future work rather than run inline). StackingEnsemble inherits the
+same limitation through its FusionNetMV base model.
 
 Caveat worth flagging in the report: Girder has only 2 distinct source
 projects in the labeled data, so a 5-fold grouped split sometimes leaves
@@ -29,14 +31,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import numpy as np
-from sklearn.ensemble import ExtraTreesClassifier, RandomForestClassifier
-from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score, balanced_accuracy_score, f1_score
 from sklearn.model_selection import GroupKFold
-from sklearn.naive_bayes import GaussianNB
-from sklearn.neighbors import KNeighborsClassifier
 from sklearn.neural_network import MLPClassifier
-from sklearn.svm import SVC
 from sklearn.tree import DecisionTreeClassifier
 from xgboost import XGBClassifier
 import lightgbm as lgb
@@ -52,12 +50,7 @@ MODEL_BUILDERS = {
     "LightGBM_tabular": lambda: lgb.LGBMClassifier(n_estimators=300, learning_rate=0.05, num_leaves=15, min_child_samples=5, random_state=42, verbosity=-1),
     "XGBoost": lambda: XGBClassifier(n_estimators=300, learning_rate=0.05, max_depth=5, random_state=42, eval_metric="mlogloss"),
     "RandomForest": lambda: RandomForestClassifier(n_estimators=300, min_samples_leaf=2, random_state=42, n_jobs=-1),
-    "ExtraTrees": lambda: ExtraTreesClassifier(n_estimators=300, min_samples_leaf=2, random_state=42, n_jobs=-1),
     "DecisionTree": lambda: DecisionTreeClassifier(min_samples_leaf=2, random_state=42),
-    "LogisticRegression": lambda: LogisticRegression(max_iter=2000, C=1.0, random_state=42),
-    "SVM_RBF": lambda: SVC(kernel="rbf", C=10, gamma="scale", probability=True, random_state=42),
-    "KNN": lambda: KNeighborsClassifier(n_neighbors=7, weights="distance"),
-    "GaussianNB": lambda: GaussianNB(),
     "MLP_sklearn": lambda: MLPClassifier(hidden_layer_sizes=(128, 64), max_iter=2000, early_stopping=True, random_state=42),
 }
 

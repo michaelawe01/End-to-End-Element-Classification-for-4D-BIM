@@ -3,10 +3,7 @@
 Model & Random-split accuracy & Held-out-project accuracy & Drop \\
 \midrule
 \endhead
-Random Forest & 98.5\% & 64.1\% $\pm$ 11.3\% & 34.4 pts \\
-MLP (sklearn) & 95.4\% & 59.2\% $\pm$ 12.5\% & 36.2 pts \\
-LightGBM & 98.2\% & 58.0\% $\pm$ 14.6\% & 40.1 pts \\
-Decision Tree & 93.7\% & 49.8\% $\pm$ 6.3\% & 43.9 pts \\
+XGBoost & 98.7\% & 67.9\% $\pm$ 9.1\% & 30.8 pts \\
 \bottomrule
 \end{longtable}
-{\footnotesize 5-fold GroupKFold by source IFC file, 87 distinct projects, 6468 elements.}
+{\footnotesize 5-fold GroupKFold by source IFC file, 86 distinct projects, 6468 elements. Of this report's 4 compared models, only XGBoost has this measured directly -- see Section~\ref{sec:scope} for why FusionNetMV/ContextGNN/StackingEnsemble aren't included here.}

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "elclassify"
 version = "0.1.0"
-description = "Standalone, pluggable IFC element classifier - choose from 15 trained models, classify every element in an IFC file."
+description = "Standalone, pluggable IFC element classifier - choose from the 5 best-performing trained models, classify every element in an IFC file."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

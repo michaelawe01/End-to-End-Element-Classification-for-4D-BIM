@@ -1,12 +1,15 @@
-"""Per-element point-cloud / mesh-face tensor builder for inference.
+"""Per-element point-cloud / mesh-face / multi-view tensor builder for
+inference.
 
-Mirrors buvisdata-backend's scripts/build_geometry_tensors.py exactly - the
-algorithm (normalize, area-weighted sample, face-adjacency) and the
-N_POINTS/N_FACES constants must match training, since PointEdgeNet/
-MeshFaceNet/MeshGAT/FusionNet/MetricEmbeddingNet were all trained on
-tensors built this way. Unlike training, there's no fixed SEED here - any
-representative random surface sample gives an equivalent prediction, and
-run-to-run reproducibility isn't a requirement at inference time.
+Mirrors buvisdata-backend's scripts/build_geometry_tensors.py and
+build_mv_tensors.py exactly - the algorithms (normalize, area-weighted
+sample, face-adjacency, 18-canonical-view depth binning) and the
+N_POINTS/N_FACES/MV_RESOLUTION/MV_N_SAMPLE_POINTS constants must match
+training, since PointEdgeNet/MeshFaceNet/MeshGAT/FusionNet/
+MetricEmbeddingNet/FusionNetMV were all trained on tensors built this way.
+Unlike training, there's no fixed SEED here - any representative random
+surface sample gives an equivalent prediction, and run-to-run
+reproducibility isn't a requirement at inference time.
 
 Pure numpy, no dependency on the buvisdata backend - this module alone is
 enough to turn a mesh (verts, faces) into model-ready tensors.
@@ -17,6 +20,32 @@ import numpy as np
 
 N_POINTS = 512
 N_FACES = 512
+MV_RESOLUTION = 32
+MV_N_SAMPLE_POINTS = 8192
+# 18 view directions: 6 azimuths (0/60/.../300 deg around Z) x 3
+# elevations (-45/0/+45 deg) - must match
+# backend/scripts/build_mv_tensors.py's VIEW_DIRECTIONS exactly, including
+# order (elevation-major, then azimuth).
+MV_AZIMUTHS_DEG = [0.0, 60.0, 120.0, 180.0, 240.0, 300.0]
+MV_ELEVATIONS_DEG = [-45.0, 0.0, 45.0]
+
+
+def _mv_spherical_direction(elevation_deg: float, azimuth_deg: float) -> np.ndarray:
+    el, az = np.radians(elevation_deg), np.radians(azimuth_deg)
+    return np.array([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)], dtype=np.float64)
+
+
+MV_VIEW_DIRECTIONS = [_mv_spherical_direction(el, az) for el in MV_ELEVATIONS_DEG for az in MV_AZIMUTHS_DEG]
+
+
+def _mv_view_basis(direction: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    up_hint = np.array([0.0, 0.0, 1.0])
+    if abs(np.dot(direction, up_hint)) > 0.999:
+        up_hint = np.array([0.0, 1.0, 0.0])
+    right = np.cross(up_hint, direction)
+    right /= np.linalg.norm(right)
+    up = np.cross(direction, right)
+    return right, up
 
 
 def normalize_mesh(verts: np.ndarray) -> np.ndarray:
@@ -98,3 +127,46 @@ def build_mesh_tensor(verts: np.ndarray, faces: np.ndarray, rng: np.random.Gener
 def build_point_tensor(verts: np.ndarray, faces: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     _, _, _, areas = face_geometry(verts, faces)
     return sample_point_cloud(verts, faces, areas, N_POINTS, rng)
+
+
+def _sample_dense_points(verts: np.ndarray, faces: np.ndarray, areas: np.ndarray, n: int, rng: np.random.Generator) -> np.ndarray:
+    probs = areas / areas.sum() if areas.sum() > 0 else None
+    face_idx = rng.choice(len(faces), size=n, p=probs)
+    v1, v2, v3 = verts[faces[face_idx, 0]], verts[faces[face_idx, 1]], verts[faces[face_idx, 2]]
+    u = rng.random((n, 1))
+    v = rng.random((n, 1))
+    flip = (u + v) > 1
+    u[flip] = 1 - u[flip]
+    v[flip] = 1 - v[flip]
+    w = 1 - u - v
+    return (v1 * u + v2 * v + v3 * w).astype(np.float32)
+
+
+def _render_view(points: np.ndarray, direction: np.ndarray, right: np.ndarray, up: np.ndarray, resolution: int) -> np.ndarray:
+    depth = points @ direction
+    pa = np.clip(((points @ right + 1.0) / 2.0 * resolution).astype(np.int64), 0, resolution - 1)
+    pb = np.clip(((points @ up + 1.0) / 2.0 * resolution).astype(np.int64), 0, resolution - 1)
+    flat_idx = pa * resolution + pb
+
+    buf = np.full(resolution * resolution, -2.0, dtype=np.float32)
+    np.maximum.at(buf, flat_idx, depth)
+    occupied = buf > -1.5
+    img = np.where(occupied, (buf + 1.0) / 2.0 * 0.9 + 0.1, 0.0)
+    return img.reshape(resolution, resolution).astype(np.float32)
+
+
+def build_mv_tensor(verts: np.ndarray, faces: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """18 canonical-view 32x32 depth images (6 azimuths x 3 elevations),
+    orthographic nearest-surface-wins depth buffers - same construction as
+    MVCNN/FusionNetMV's training tensors
+    (backend/scripts/build_mv_tensors.py), built directly from a dense
+    surface point sample since no real triangle rasterizer is available in
+    this environment. Returns (18, resolution, resolution, 1), matching
+    the training tensor layout."""
+    _, _, _, areas = face_geometry(verts, faces)
+    points = _sample_dense_points(verts, faces, areas, MV_N_SAMPLE_POINTS, rng)
+    views = []
+    for direction in MV_VIEW_DIRECTIONS:
+        right, up = _mv_view_basis(direction)
+        views.append(_render_view(points, direction, right, up, MV_RESOLUTION))
+    return np.stack(views, axis=0)[..., None]

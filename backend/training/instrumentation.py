@@ -20,7 +20,6 @@ from pathlib import Path
 from typing import Optional
 
 import psutil
-from tensorflow import keras
 
 from app.config import DATASET_DIR
 
@@ -70,23 +69,32 @@ class ResourceMonitor:
         }
 
 
-class EpochTimingCallback(keras.callbacks.Callback):
-    """Records wall-clock duration of every epoch, for per-epoch mean/
-    median/variation and epochs-to-convergence (= however many epochs
-    actually ran before EarlyStopping fired, since that callback already
-    restores the best weights - the run length itself IS the convergence
-    point under this stopping criterion)."""
+def _build_epoch_timing_callback():
+    """Only the legacy Keras training path (train_geometry.py) needs this -
+    tensorflow is imported lazily here so the torch-only scripts in this
+    package (every model in the current report) can import ResourceMonitor/
+    write_cost_entry above without requiring a tensorflow install."""
+    from tensorflow import keras
 
-    def __init__(self):
-        super().__init__()
-        self.epoch_times: list[float] = []
-        self._epoch_start = 0.0
+    class EpochTimingCallback(keras.callbacks.Callback):
+        """Records wall-clock duration of every epoch, for per-epoch mean/
+        median/variation and epochs-to-convergence (= however many epochs
+        actually ran before EarlyStopping fired, since that callback already
+        restores the best weights - the run length itself IS the convergence
+        point under this stopping criterion)."""
 
-    def on_epoch_begin(self, epoch, logs=None):
-        self._epoch_start = time.perf_counter()
+        def __init__(self):
+            super().__init__()
+            self.epoch_times: list[float] = []
+            self._epoch_start = 0.0
 
-    def on_epoch_end(self, epoch, logs=None):
-        self.epoch_times.append(time.perf_counter() - self._epoch_start)
+        def on_epoch_begin(self, epoch, logs=None):
+            self._epoch_start = time.perf_counter()
+
+        def on_epoch_end(self, epoch, logs=None):
+            self.epoch_times.append(time.perf_counter() - self._epoch_start)
+
+    return EpochTimingCallback()
 
 
 def write_cost_entry(name: str, **fields) -> None:

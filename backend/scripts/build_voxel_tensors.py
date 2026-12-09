@@ -81,7 +81,11 @@ def main():
         voxels_out, labels_out, keys_out = [], [], []
         for key in key_set:
             entry = by_key[key]
-            mesh = storage.load_mesh_arrays(entry["geometry_npz_path"])
+            try:
+                mesh = storage.load_mesh_arrays(entry["geometry_npz_path"])
+            except FileNotFoundError:
+                print(f"SKIP (npz file missing on disk): {key}")
+                continue
             if "verts" not in mesh or "faces" not in mesh:
                 print(f"SKIP (empty/missing npz, no verts or faces stored): {key}")
                 continue
