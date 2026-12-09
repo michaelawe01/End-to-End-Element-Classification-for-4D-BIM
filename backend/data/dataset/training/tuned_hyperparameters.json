@@ -1,0 +1,47 @@
+{
+  "PointEdgeNet": {
+    "lr": 0.0005,
+    "batch_size": 32,
+    "dropout": 0.3
+  },
+  "PointNet": {
+    "lr": 0.0005,
+    "batch_size": 32,
+    "dropout": 0.2
+  },
+  "PointNet2": {
+    "lr": 0.001,
+    "batch_size": 32,
+    "dropout": 0.2
+  },
+  "MeshFaceNet": {
+    "lr": 0.0005,
+    "batch_size": 32,
+    "dropout": 0.3
+  },
+  "MeshGAT": {
+    "lr": 0.0005,
+    "batch_size": 32,
+    "dropout": 0.3
+  },
+  "FusionNet": {
+    "lr": 0.001,
+    "batch_size": 32,
+    "dropout": 0.3
+  },
+  "VoxelCNN": {
+    "lr": 0.001,
+    "batch_size": 16,
+    "dropout": 0.4
+  },
+  "MVCNN": {
+    "lr": 0.002,
+    "batch_size": 16,
+    "dropout": 0.3
+  },
+  "MetricEmbeddingNet_KNN": {
+    "lr": 0.0001,
+    "margin": 0.5,
+    "samples_per_class": 4
+  }
+}

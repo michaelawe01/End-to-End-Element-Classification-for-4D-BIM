@@ -1,4 +1,4 @@
-"""Builds 6-canonical-view depth images per element, for the MVCNN
+"""Builds 18-canonical-view depth images per element, for the MVCNN
 architecture (multi-view CNN - a classic alternative to point-cloud/mesh
 representations that sidesteps 3D convolutions by reducing 3D shape
 classification to a 2D-CNN-plus-view-pooling problem).
@@ -7,23 +7,30 @@ No renderer/rasterizer is available in this environment, so each view is
 built directly from a dense surface point sample (reusing the same
 normalize+sample approach as build_voxel_tensors.py) rather than real
 triangle rendering: points are binned into a RESxRES grid along the two
-axes perpendicular to the view direction, and the pixel value is the
-max (or min, for the "negative" views) coordinate along the viewing axis
-among points landing in that cell - i.e. a genuine orthographic DEPTH
-buffer (nearest-surface-to-viewer per pixel), just assembled by binning
-instead of rasterizing triangles. Empty cells (no surface visible from that
-angle) get background value 0; depth values are rescaled to (0, 1] so
-"closer to the viewer" is brighter, 0 is background - the same convention
-real depth-map MVCNN implementations use.
+axes perpendicular to the view direction, and the pixel value is the max
+coordinate along the viewing axis among points landing in that cell - i.e.
+a genuine orthographic DEPTH buffer (nearest-surface-to-viewer per pixel),
+just assembled by binning instead of rasterizing triangles. Empty cells (no
+surface visible from that angle) get background value 0; depth values are
+rescaled to (0, 1] so "closer to the viewer" is brighter, 0 is background -
+the same convention real depth-map MVCNN implementations use.
 
-The 6 views are +X/-X, +Y/-Y, +Z/-Z (looking along each axis from both
-directions), which is enough to distinguish e.g. a Wall's flat broad faces
-from a Column's elongated vertical profile from a Beam's elongated
-horizontal profile - exactly the shape cues geom_shape_type/geom_orientation
-already hand-engineer, but let a CNN learn its own features from instead.
+18 views = 6 azimuths x 3 elevation angles (originally just 6, axis-aligned
+- see FusionNetMV's "Origin" note in report/report.tex for why this grew):
+azimuths 0/60/120/180/240/300 degrees around the vertical (Z) axis, each
+repeated at 3 elevations (-45, 0, +45 degrees) - a ring of 6 views straight
+on, plus the same 6 directions tilted up and down, rather than only ever
+looking perfectly level. The +-45 degree rings are what actually changed
+accuracy here: the original 6-view (axis-aligned, single elevation) design
+was blind to corner/edge structure (e.g. a chamfered vs. square column
+cross-section) that only shows up from an oblique angle. Every view uses
+the same general oblique-direction projection (_view_basis + render_view)
+instead of a special-cased axis-index version - at elevation 0 and azimuth
+0/90/180/270 this reduces to exactly the original +-X/+-Y face views, just
+derived from the general formula rather than hand-indexed.
 
 Writes data/dataset/training/tensors/{train,test}_mv.npz with keys:
-  views (N, 6, RESOLUTION, RESOLUTION, 1), labels (N,), keys (N,)
+  views (N, 18, RESOLUTION, RESOLUTION, 1), labels (N,), keys (N,)
 """
 import json
 import sys
@@ -42,15 +49,35 @@ OUT_DIR = DATASET_DIR / "training" / "tensors"
 MANIFEST_PATH = DATASET_DIR / "training" / "manifest.json"
 SEED = 42
 
-# (viewing_axis, plane_axis_a, plane_axis_b, take_max)
-VIEW_DEFS = [
-    (0, 1, 2, True),   # +X: looking in -X direction, nearest surface has max x
-    (0, 1, 2, False),  # -X: looking in +X direction, nearest surface has min x
-    (1, 0, 2, True),   # +Y
-    (1, 0, 2, False),  # -Y
-    (2, 0, 1, True),   # +Z
-    (2, 0, 1, False),  # -Z
-]
+AZIMUTHS_DEG = [0.0, 60.0, 120.0, 180.0, 240.0, 300.0]
+ELEVATIONS_DEG = [-45.0, 0.0, 45.0]
+
+
+def _spherical_direction(elevation_deg: float, azimuth_deg: float) -> np.ndarray:
+    el, az = np.radians(elevation_deg), np.radians(azimuth_deg)
+    return np.array([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)], dtype=np.float64)
+
+
+# 18 unit view directions: 6 azimuths x 3 elevations. Order is fixed
+# (elevation-major, then azimuth) so every element's views.npz column index
+# means the same physical direction - elclassify/geometry_tensors.py's
+# VIEW_DIRECTIONS must stay in this exact order too.
+VIEW_DIRECTIONS = [_spherical_direction(el, az) for el in ELEVATIONS_DEG for az in AZIMUTHS_DEG]
+N_VIEWS = len(VIEW_DIRECTIONS)  # 18
+
+
+def _view_basis(direction: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Orthonormal (right, up) image-plane basis for a view looking along
+    `direction` (camera positioned out along +direction, looking back at
+    the origin). World Z is the up-hint except at the (never-hit here,
+    since |elevation| < 90) pole where direction is parallel to it."""
+    up_hint = np.array([0.0, 0.0, 1.0])
+    if abs(np.dot(direction, up_hint)) > 0.999:
+        up_hint = np.array([0.0, 1.0, 0.0])
+    right = np.cross(up_hint, direction)
+    right /= np.linalg.norm(right)
+    up = np.cross(direction, right)
+    return right, up
 
 
 def normalize_mesh(verts: np.ndarray) -> np.ndarray:
@@ -80,32 +107,29 @@ def sample_dense_points(verts: np.ndarray, faces: np.ndarray, areas: np.ndarray,
     return (v1 * u + v2 * v + v3 * w).astype(np.float32)
 
 
-def render_view(points: np.ndarray, view_axis: int, plane_a: int, plane_b: int, take_max: bool, resolution: int) -> np.ndarray:
-    # Bin onto the 2D plane (coords in [-1, 1] -> pixel index in [0, res-1])
-    pa = np.clip(((points[:, plane_a] + 1.0) / 2.0 * resolution).astype(np.int64), 0, resolution - 1)
-    pb = np.clip(((points[:, plane_b] + 1.0) / 2.0 * resolution).astype(np.int64), 0, resolution - 1)
+def render_view(points: np.ndarray, direction: np.ndarray, right: np.ndarray, up: np.ndarray, resolution: int) -> np.ndarray:
+    # Points live in a radius-1 ball (normalize_mesh), and direction/right/up
+    # are unit vectors, so every projection below already lands in [-1, 1] -
+    # no per-view rescaling needed, same as the original axis-aligned version.
+    depth = points @ direction
+    pa = np.clip(((points @ right + 1.0) / 2.0 * resolution).astype(np.int64), 0, resolution - 1)
+    pb = np.clip(((points @ up + 1.0) / 2.0 * resolution).astype(np.int64), 0, resolution - 1)
     flat_idx = pa * resolution + pb
-    depth = points[:, view_axis]  # in [-1, 1]
 
-    if take_max:
-        buf = np.full(resolution * resolution, -2.0, dtype=np.float32)
-        np.maximum.at(buf, flat_idx, depth)
-        occupied = buf > -1.5
-        # rescale occupied depths [-1, 1] -> (0, 1], background -> 0
-        img = np.where(occupied, (buf + 1.0) / 2.0 * 0.9 + 0.1, 0.0)
-    else:
-        buf = np.full(resolution * resolution, 2.0, dtype=np.float32)
-        np.minimum.at(buf, flat_idx, depth)
-        occupied = buf < 1.5
-        # closer to viewer (more negative) should be brighter -> flip sign
-        img = np.where(occupied, (1.0 - buf) / 2.0 * 0.9 + 0.1, 0.0)
-
+    buf = np.full(resolution * resolution, -2.0, dtype=np.float32)
+    np.maximum.at(buf, flat_idx, depth)
+    occupied = buf > -1.5
+    # rescale occupied depths [-1, 1] -> (0, 1], background -> 0
+    img = np.where(occupied, (buf + 1.0) / 2.0 * 0.9 + 0.1, 0.0)
     return img.reshape(resolution, resolution).astype(np.float32)
 
 
 def build_views(points: np.ndarray, resolution: int) -> np.ndarray:
-    views = [render_view(points, *view_def, resolution) for view_def in VIEW_DEFS]
-    return np.stack(views, axis=0)[..., None]  # (6, res, res, 1)
+    views = []
+    for direction in VIEW_DIRECTIONS:
+        right, up = _view_basis(direction)
+        views.append(render_view(points, direction, right, up, resolution))
+    return np.stack(views, axis=0)[..., None]  # (18, res, res, 1)
 
 
 def main():
@@ -121,7 +145,11 @@ def main():
         views_out, labels_out, keys_out = [], [], []
         for key in key_set:
             entry = by_key[key]
-            mesh = storage.load_mesh_arrays(entry["geometry_npz_path"])
+            try:
+                mesh = storage.load_mesh_arrays(entry["geometry_npz_path"])
+            except FileNotFoundError:
+                print(f"SKIP (npz file missing on disk): {key}")
+                continue
             if "verts" not in mesh or "faces" not in mesh:
                 print(f"SKIP (empty/missing npz, no verts or faces stored): {key}")
                 continue

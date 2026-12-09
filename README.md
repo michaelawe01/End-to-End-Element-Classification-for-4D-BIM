@@ -1,171 +1,82 @@
-# BuvisDataExtractor
+# End-to-End Element Classification for 4D BIM — 4-model pipeline
 
-IFC element-level feature extractor + manual classification tool, for building
-a balanced, class-diverse training dataset from uploaded IFC models.
+This branch is a curated slice of the BuvisDataExtractor project: the data
+preparation pipeline and trained checkpoints for the **4 models** that
+project's model-evaluation report compares head-to-head — **XGBoost**,
+**FusionNetMV**, **ContextGNN**, and **StackingEnsemble**. It does not
+include the labeling/review web app (`elclassify`) or the LaTeX report
+itself — just the code that turns labeled IFC elements into these 4
+trained models, and the trained artifacts themselves.
 
-## Architecture
-
-- `backend/` - FastAPI + ifcopenshell. Parses uploaded IFC files and runs a
-  one-time background warm pass per model (ifcopenshell's multi-threaded C++
-  iterator for geometry, then 8 feature categories per element - geometry,
-  quantities, properties/material, hierarchy, relationships, location,
-  category, fine geometry). Every element's result is persisted to
-  `backend/data/feature_cache/` (SQLite row + NPZ), independent of the
-  source IFC file - so once a model has been warmed once, browsing/
-  classifying its elements never needs the `.ifc` file open again. At most
-  one model's parsed IFC file is held in memory at a time (dropped
-  immediately once its warm pass finishes); SQLite runs in WAL mode so reads
-  and writes don't block each other. Enforces per-class target counts +
-  model-diversity gating, and exports the labeled dataset as Parquet
-  (tabular) + NPZ (geometry arrays per element).
-- `frontend/` - Vite + React + TypeScript. Upload/summary UI, a full-model
-  viewer (That Open Components / web-ifc, offline - wasm and worker are
-  bundled locally, no CDN calls), a custom Three.js viewer for the raw
-  per-element mesh extracted by ifcopenshell, the classify-loop UI (scoped to
-  all elements or a single IFC class, with Prev/Next review navigation), and
-  a review page listing every classified element with a thumbnail + delete.
-
-## Prerequisites
-
-- Python 3.12
-- Node.js 20+ and npm
-- Windows (the commands below use PowerShell; macOS/Linux equivalents are
-  noted where they differ)
-
-## Setup (first time, on a fresh clone)
-
-### Backend
+## What's here
 
 ```
-cd backend
-python -m venv venv
-venv\Scripts\activate          # macOS/Linux: source venv/bin/activate
-pip install -r requirements.txt
+backend/
+  app/                    # minimal support modules the scripts below import
+    config.py, db.py, storage.py, feature_cache.py
+  scripts/                # data preparation (IFC -> tensors/features/graph)
+    prepare_training_set.py        # curates the balanced labeled pool
+    build_geometry_tensors.py      # canonical train/test split + mesh tensors
+    build_mv_tensors.py            # FusionNetMV's 18-view depth-image tensors
+    build_relationship_graph.py    # ContextGNN's 6-edge-source relationship graph
+    backfill_fine_geometry_features.py  # face-normal/planarity features
+    scan_pset_frequency.py         # expanded Pset property discovery
+    repair_missing_geometry_npz.py # geometry-cache integrity fix
+  training/                # feature engineering + the 4 models' training code
+    data.py                        # build_feature_matrix() - the 146-feature pipeline
+    models_torch.py                # FusionNetMV, ContextGNN (+ shared layers)
+    train_classical.py             # trains XGBoost (and RandomForest/LightGBM,
+                                    # needed as StackingEnsemble's base models)
+    train_geometry_torch.py        # trains FusionNetMV
+    train_context_gnn.py           # trains ContextGNN
+    train_stacking.py              # trains StackingEnsemble (blends the above)
+    full_evaluation.py             # evaluates all 4 together on the test split
+    measure_architecture_report.py # permutation importance, complexity, calibration
+    analyze_feature_importance.py  # feature-necessity consensus across models
+    ablate_features.py             # validates a feature trim by retraining
+    evaluate.py, instrumentation.py  # shared metric/resource-monitoring helpers
+  data/dataset/training/   # the actual trained artifacts (see below)
 ```
 
-### Frontend
+## Trained artifacts
 
-```
-cd frontend
-npm install
-```
+| Model | Files | Test accuracy |
+|---|---|---|
+| **XGBoost** | `reports/XGBoost.joblib` | 98.70% |
+| **FusionNetMV** | `reports/torch_gpu/FusionNetMV.pt` | 98.10% |
+| **ContextGNN** | `reports/torch_gpu/ContextGNN.pt` + `element_graph.json` | 98.36% |
+| **StackingEnsemble** | `reports/torch_gpu/StackingEnsemble.joblib` | 98.53% |
 
-## Running it
+Each has a matching `*_metrics.json` (full per-class precision/recall/F1,
+confusion matrix). `RandomForest.joblib` and `LightGBM_tabular.joblib` are
+included too — not as independently-reported models, but because
+StackingEnsemble's meta-learner blends their predictions with XGBoost's
+and FusionNetMV's, and needs their actual fitted models present to run
+inference. `class_names.json`, `manifest.json`, and
+`tuned_hyperparameters.json` are the supporting metadata every script
+above expects to find under `backend/data/dataset/training/`.
 
-Backend (default `http://127.0.0.1:8001` - see `frontend/src/api.ts` `BASE`
-if you change the port):
+## Reproducing a retrain, in order
 
-```
-cd backend
-venv\Scripts\activate          # macOS/Linux: source venv/bin/activate
-python -m uvicorn app.main:app --reload --port 8001
-```
+1. `scripts/prepare_training_set.py` — curate the labeled pool, write `class_names.json`.
+2. `scripts/build_geometry_tensors.py` — canonical 80/20 split + mesh tensors.
+3. `scripts/build_mv_tensors.py` — FusionNetMV's 18-view tensors.
+4. `scripts/build_relationship_graph.py` — ContextGNN's relationship graph.
+5. `training/train_classical.py` — trains XGBoost, RandomForest, LightGBM.
+6. `training/train_geometry_torch.py --models fusion_mv` — trains FusionNetMV.
+7. `training/train_context_gnn.py` — trains ContextGNN.
+8. `training/train_stacking.py` — trains StackingEnsemble (needs steps 5–6's artifacts on disk).
+9. `training/full_evaluation.py` — evaluates all 4 on the held-out test split.
 
-(Use `python -m uvicorn`, not the bare `uvicorn` command - on Windows with
-Smart App Control enabled, the `uvicorn.exe` launcher stub in `venv\Scripts`
-is a locally pip-generated, unsigned executable with no reputation, and gets
-blocked outright. Running it via `python -m` goes through the signed
-`python.exe` interpreter instead, which isn't affected.)
+## What's deliberately not here
 
-**`--reload` is unreliable in some environments.** If you find the
-file-watcher logs `Reloading...` but the server keeps serving pre-edit code,
-restart manually instead of relying on `--reload`:
-
-```
-cd backend
-.\restart.ps1
-```
-
-(kills whatever's listening on :8001, including orphaned reload workers,
-and relaunches without `--reload`). Or do it by hand: find the PID with
-`Get-NetTCPConnection -LocalPort 8001`, `Stop-Process -Id <pid> -Force`,
-then rerun the `python -m uvicorn` command above. On macOS/Linux, find the
-PID with `lsof -i :8001` and `kill <pid>`.
-
-Frontend (prints its own port):
-
-```
-cd frontend
-npm run dev
-```
-
-Open the printed frontend URL in a browser. The two services talk over
-plain HTTP/CORS; nothing needs to be built for dev.
-
-## Guide
-
-Everything below is also available in-app via the **?** button in the
-header.
-
-### Model viewer selection
-
-- Click an element to select it.
-- Ctrl/Cmd-click adds an element to a multi-selection.
-- Shift-click a selected element to remove it from the selection.
-- Right-click-drag to box-select - drag right for window select, drag left
-  for crossing select.
-- Right-click a selection for Hide / Isolate / Merge.
-
-### Bulk classifying
-
-Drag a classification chip from the scope bar, or your current viewer
-selection, onto a class button to classify every one of its elements at
-once.
-
-### Classes
-
-A newly added class is available for manual labeling right away, but
-existing trained models won't predict it until they're retrained.
-
-### Uploads
-
-Up to 10 IFC files can be uploaded at once.
-
-## Workflow
-
-1. Set "Class target" (applies the same number to every class) before
-   classifying, so balancing is active from the start.
-2. Upload an IFC file. You'll see its name, element count, and the unique
-   IFC classes present.
-3. In the Classify tab, optionally scope traversal to a single IFC class
-   using the chip bar (e.g. "IfcRailing 0/6") or stay on "All". Step through
-   with Prev/Next (works over already-labeled elements too, for review) or
-   "Jump to next unlabeled". Each element shows all 8 feature categories,
-   the full-model viewer with that element highlighted, and an isolated
-   mesh viewer of its extracted geometry.
-4. Click a target class to classify it. A class button disables once its
-   target is reached, or once the *current model* has already contributed
-   its per-model cap toward that class - this forces contributions from
-   multiple distinct source models before any class can fill up (toggle via
-   "Diversity" in the header).
-5. Switch to the "Review classified" tab to see every classified element so
-   far as a table (one row per element, with a lazily-rendered mesh
-   thumbnail and every feature as a column). Use "View" to inspect a bigger
-   interactive mesh, or "Del" to undo a misclassification - this clears its
-   label, frees its slot in the class budget, and removes its stored
-   geometry, so it becomes available to reclassify.
-6. Upload more models and repeat until every class you care about is full.
-7. "Export" consolidates every classified element into
-   `backend/data/dataset/buvisdata_dataset.parquet`, with each row's
-   `geometry_npz_path` pointing at its NPZ file under `backend/data/geometry/`.
-   "Reconcile" recomputes class counts directly from the labeled elements,
-   in case a budget number ever drifts.
-
-Classes themselves are configurable at runtime (add/delete in the sidebar) -
-the list in `backend/app/config.py` is only the seed default for a fresh
-database.
-
-Elements are keyed by `source_filename + GlobalId`. Missing Psets/Qtos/
-materials/representations never abort extraction - the corresponding fields
-just come back `null`. Classification progress (budgets, labels, and the
-frontend's active model/scope/cursor position) persists across restarts.
-
-## Notes
-
-- `backend/scripts/make_sample_ifc.py` generates a tiny synthetic IFC for
-  quick local testing without needing a real project file.
-- The review page's mesh thumbnails use one shared, reused WebGL renderer
-  (not one context per row) and only fetch/render once a row scrolls into
-  view, so it stays responsive at hundreds of rows.
-- Model retraining is run and monitored outside of this app (not triggered
-  or displayed in the UI).
+- `elclassify/` — the standalone inference package/CLI/HTTP server built on
+  top of these same artifacts.
+- `report/` — the LaTeX evaluation report and its figure/table generation
+  scripts (`export_report_*.py`, `build_report_data.py`,
+  `build_model_documentation.py`), plus report-only measurement scripts
+  scoped to a wider, superseded model lineup (`measure_robustness.py`,
+  `measure_data_evaluation.py`).
+- The labeling/review web app itself (`backend/app/api`, `main.py`,
+  `session.py`, etc.) and the frontend — this branch is the training
+  pipeline, not the app that produced the labels it trains on.

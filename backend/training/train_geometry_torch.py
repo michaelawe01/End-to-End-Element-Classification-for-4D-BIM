@@ -7,6 +7,7 @@ see that script), falling back to the original hand-picked, one-size-
 fits-all values (lr=1e-3, batch_size=16, dropout=0.5) otherwise.
 """
 import json
+import random
 import sys
 import time
 from pathlib import Path
@@ -22,7 +23,8 @@ from training.data import build_feature_matrix, load_tabular_frame, make_label_e
 from training.evaluate import report_metrics
 from training.instrumentation import ResourceMonitor, write_cost_entry
 from training.models_torch import (
-    FusionNet, MeshFaceNet, MeshGAT, MVCNN, PointEdgeNet, PointNet, PointNet2, VoxelCNN,
+    FusionNet, FusionNetMV, MeshFaceNet, MeshFaceNetMV, MeshGAT, MeshGATMV,
+    MVCNN, PointEdgeNet, PointNet, PointNet2, VoxelCNN,
 )
 
 TRAINING_DIR = DATASET_DIR / "training"
@@ -32,6 +34,24 @@ TORCH_REPORTS_DIR = REPORTS_DIR / "torch_gpu"
 TORCH_REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+# Reproducibility fix (previously documented as a report limitation - e.g.
+# FusionNet's own accuracy drifted 98.0-98.65% across identical re-runs of
+# the same hyperparameters). SEED matches this codebase's existing
+# random_state=42 convention used throughout its sklearn models.
+SEED = 42
+
+
+def seed_everything(seed: int = SEED) -> None:
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+
+
+seed_everything()
 
 
 def load_split(name):
@@ -47,6 +67,18 @@ def load_voxel_split(name):
 def load_mv_split(name):
     d = np.load(TENSOR_DIR / f"{name}_mv.npz", allow_pickle=True)
     return d["views"], d["labels"], d["keys"]
+
+
+def align_mv_to_keys(target_keys, views, mv_keys):
+    """train_mv.npz/test_mv.npz are built from the same key membership as
+    the canonical mesh split (build_mv_tensors.py filters the manifest by
+    train.npz/test.npz's own key sets), but not necessarily in the same row
+    order (see full_evaluation.py's alignment note) - reindex to
+    target_keys (the canonical faces/neighbors/tabular row order) the same
+    way main() already reindexes the tabular dataframe by key."""
+    pos = {k: i for i, k in enumerate(mv_keys)}
+    idx = np.array([pos[k] for k in target_keys])
+    return views[idx]
 
 
 def gpu_memory_stats():
@@ -209,6 +241,11 @@ def _load_tuned_hp(name: str) -> dict:
 def main():
     import argparse
     parser = argparse.ArgumentParser()
+    # mesh_mv/mesh_gat_mv/fusion_mv (multiview-augmented variants) are
+    # deliberately NOT in this default list - this script is also what
+    # scripts/retrain_all.py's production retrain pipeline runs with no
+    # explicit --models, and those 3 are experimental/unshipped. Pass them
+    # explicitly via --models to train them.
     parser.add_argument("--models", nargs="+", default=["point", "mesh", "fusion", "point_net", "mesh_gat", "point_net2", "voxel", "mv"])
     parser.add_argument("--epochs", type=int, default=50)
     args = parser.parse_args()
@@ -250,7 +287,7 @@ def main():
         print(f"\n#### PointNet2 (torch/GPU) #### hp={hp}")
         train_and_eval(PointNet2(n_classes, dropout=hp["dropout"]), "PointNet2", (points_tr_t,), y_train, (points_te_t,), y_test, args.epochs, hp["batch_size"], hp["lr"])
 
-    needs_tabular = {"fusion"} & set(args.models)
+    needs_tabular = {"fusion", "fusion_mv"} & set(args.models)
     if needs_tabular:
         df = load_tabular_frame(TRAINING_DIR / "tabular.parquet").set_index("key")
         tab_train_df = df.loc[keys_tr].reset_index()
@@ -258,6 +295,13 @@ def main():
         X_train, scaler, _ = build_feature_matrix(tab_train_df)
         X_test, _, _ = build_feature_matrix(tab_test_df, fit_scaler=scaler)
         X_train_t, X_test_t = to_t(X_train), to_t(X_test)
+
+    needs_mv_aligned = {"mesh_mv", "mesh_gat_mv", "fusion_mv"} & set(args.models)
+    if needs_mv_aligned:
+        views_tr_raw, _, mv_keys_tr = load_mv_split("train")
+        views_te_raw, _, mv_keys_te = load_mv_split("test")
+        views_tr_t = to_t(align_mv_to_keys(keys_tr, views_tr_raw, mv_keys_tr))
+        views_te_t = to_t(align_mv_to_keys(keys_te, views_te_raw, mv_keys_te))
 
     if "mesh" in args.models:
         hp = _load_tuned_hp("MeshFaceNet")
@@ -275,6 +319,36 @@ def main():
         train_and_eval(
             FusionNet(X_train_t.shape[1], n_classes, dropout=hp["dropout"]), "FusionNet",
             (faces_tr_t, neigh_tr_t, X_train_t), y_train, (faces_te_t, neigh_te_t, X_test_t), y_test, args.epochs, hp["batch_size"], hp["lr"],
+        )
+
+    # mesh_mv / mesh_gat_mv / fusion_mv: the same architectures above with a
+    # multiview (_MVBackbone, as used by MVCNN) branch added - no separately
+    # tuned hyperparameters exist for these new names yet, so they fall back
+    # to the same hand-picked defaults the original (non-multiview) versions
+    # used before tuning, for a fair one-variable-at-a-time comparison.
+    if "mesh_mv" in args.models:
+        hp = _load_tuned_hp("MeshFaceNet")
+        print(f"\n#### MeshFaceNetMV (torch/GPU) #### hp={hp}")
+        train_and_eval(
+            MeshFaceNetMV(n_classes, dropout=hp["dropout"]), "MeshFaceNetMV",
+            (faces_tr_t, neigh_tr_t, views_tr_t), y_train, (faces_te_t, neigh_te_t, views_te_t), y_test, args.epochs, hp["batch_size"], hp["lr"],
+        )
+
+    if "mesh_gat_mv" in args.models:
+        hp = _load_tuned_hp("MeshGAT")
+        print(f"\n#### MeshGATMV (torch/GPU) #### hp={hp}")
+        train_and_eval(
+            MeshGATMV(n_classes, dropout=hp["dropout"]), "MeshGATMV",
+            (faces_tr_t, neigh_tr_t, views_tr_t), y_train, (faces_te_t, neigh_te_t, views_te_t), y_test, args.epochs, hp["batch_size"], hp["lr"],
+        )
+
+    if "fusion_mv" in args.models:
+        hp = _load_tuned_hp("FusionNet")
+        print(f"\n#### FusionNetMV (torch/GPU) #### hp={hp}")
+        train_and_eval(
+            FusionNetMV(X_train_t.shape[1], n_classes, dropout=hp["dropout"]), "FusionNetMV",
+            (faces_tr_t, neigh_tr_t, X_train_t, views_tr_t), y_train,
+            (faces_te_t, neigh_te_t, X_test_t, views_te_t), y_test, args.epochs, hp["batch_size"], hp["lr"],
         )
 
     if "voxel" in args.models:

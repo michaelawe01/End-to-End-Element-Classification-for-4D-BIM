@@ -1,22 +1,27 @@
 """Measures the parts of the architecture-comparison report that don't
 require retraining: model complexity (parameter counts, file size),
 inference latency (single-element and batch, on the existing saved
-models), probability calibration (Brier score, log loss, ECE) for all 19
-models, and permutation importance for the 10 tabular-input models.
+models), probability calibration (Brier score, log loss, ECE), and
+permutation importance for the 5 tabular-input classical models - across
+this report's 8-model lineup.
 
 Deliberately NOT attempted here (see the report's "scope and limitations"
 section for why): exact FLOPs/MACs (approximated separately, from layer
 shapes, not measured at runtime), SHAP beyond LightGBM (tree explainers
-are fast and exact; kernel/deep explainers for the other 18 models would
-each take as long as a full retrain to run well), energy consumption (no
-power-monitoring hardware available).
+are fast and exact; a kernel/deep explainer for FusionNetMV or ContextGNN
+would each take as long as a full retrain to run well), energy
+consumption (no power-monitoring hardware available).
 
-Deep nets are measured from their GPU-trained torch_gpu/*.pt artifacts
-(see training/train_geometry_torch.py, train_metric_torch.py) - this
-machine has a working CUDA-enabled PyTorch build (an RTX 4080), it's only
-TensorFlow that has no GPU path on native Windows, so the Keras versions
-of these architectures are never used for inference and would just
-measure a different thing than what elclassify actually serves.
+ContextGNN is architecturally different from every other model here: it's
+transductive, so a "single-element latency" number doesn't mean the same
+thing - there is no way to classify one new element without a forward
+pass over the whole graph. The timing block below measures exactly that
+(whole-graph forward pass cost), not a per-element number, and the report
+states this explicitly as the real deployment cost of this architecture.
+
+StackingEnsemble's complexity/timing are each the sum of its 4 base
+models' (RandomForest/LightGBM/XGBoost/FusionNetMV) plus the meta-learner,
+since a prediction always requires running every base model first.
 """
 import json
 import sys
@@ -34,18 +39,15 @@ from sklearn.metrics import log_loss
 from app.config import DATASET_DIR
 from training.data import build_feature_matrix, load_tabular_frame, make_label_encoder, CLASS_NAMES
 from training.full_evaluation import CLASSICAL_MODEL_NAMES, load_aux_split, load_split, reindex_to_canonical
-from training.models_torch import (
-    FusionNet, MeshFaceNet, MeshGAT, MetricEmbeddingNet, MVCNN,
-    PointEdgeNet, PointNet, PointNet2, VoxelCNN,
-)
+from training.models_torch import ContextGNN, FusionNetMV
+from training.train_context_gnn import GRAPH_PATH, build_edge_index
+from training.train_geometry_torch import DEVICE
 
 TRAINING_DIR = DATASET_DIR / "training"
 REPORTS_DIR = TRAINING_DIR / "reports"
 TENSOR_DIR = TRAINING_DIR / "tensors"
 TORCH_REPORTS_DIR = REPORTS_DIR / "torch_gpu"
 OUT_PATH = REPORTS_DIR / "architecture_report.json"
-
-DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 N_SINGLE_TIMING = 60  # how many individually-timed single-element predictions per model
 N_PERMUTATION_REPEATS = 10
@@ -67,9 +69,6 @@ def load_torch(model: torch.nn.Module, name: str) -> torch.nn.Module:
 
 
 def torch_predict_proba(model: torch.nn.Module, *inputs: torch.Tensor, batch_size: int = 32) -> np.ndarray:
-    """Batched so a full-test-set call can't OOM on this shared GPU (same
-    issue as training/train_geometry_torch.py's validation pass) - a
-    no-op loop of one iteration for the single-element timing calls."""
     n = inputs[0].shape[0]
     with torch.no_grad():
         chunks = [
@@ -80,10 +79,6 @@ def torch_predict_proba(model: torch.nn.Module, *inputs: torch.Tensor, batch_siz
 
 
 def sklearn_param_count(name: str, model) -> int:
-    if name == "LogisticRegression":
-        return int(model.coef_.size + model.intercept_.size)
-    if name == "SVM_RBF":
-        return int(model.dual_coef_.size + model.support_vectors_.size + model.intercept_.size)
     if name in ("RandomForest", "ExtraTrees"):
         return int(sum(est.tree_.node_count for est in model.estimators_))
     if name == "DecisionTree":
@@ -92,10 +87,6 @@ def sklearn_param_count(name: str, model) -> int:
         return int(len(model.get_booster().trees_to_dataframe()))
     if name == "LightGBM_tabular":
         return int(len(model.booster_.trees_to_dataframe()))
-    if name == "KNN":
-        return int(model._fit_X.size)  # a k-NN's "parameters" are the entire stored training set
-    if name == "GaussianNB":
-        return int(model.theta_.size + model.var_.size + model.class_prior_.size)
     if name == "MLP_sklearn":
         return int(sum(c.size for c in model.coefs_) + sum(b.size for b in model.intercepts_))
     raise ValueError(f"no parameter-count rule for {name}")
@@ -108,12 +99,7 @@ def file_size_mb(path: Path) -> float:
 # ----------------------------------------------------------- timing ---
 
 def time_model(predict_fn, X_single_source, n_total: int, n_single: int, rng: np.random.Generator) -> dict:
-    """X_single_source: a function(idx) -> single-sample input in whatever
-    shape predict_fn expects (so this works identically for a (1, D) numpy
-    row or a [faces, neighbors] list of (1, F, C)/(1, F, 3) arrays)."""
-    # warm-up call, excluded from timing (first-call overhead - lazy
-    # TF graph tracing, sklearn's first predict, etc. - isn't steady-state cost)
-    predict_fn(X_single_source(0))
+    predict_fn(X_single_source(0))  # warm-up, excluded from timing
 
     idx = rng.choice(n_total, size=min(n_single, n_total), replace=False)
     latencies = []
@@ -164,8 +150,8 @@ def main():
     n_classes = len(CLASS_NAMES)
     rng = np.random.default_rng(42)
 
-    points_tr, faces_tr, neigh_tr, labels_tr, keys_tr = load_split("train")
-    points_te, faces_te, neigh_te, labels_te, keys_te = load_split("test")
+    faces_tr, neigh_tr, labels_tr, keys_tr = load_split("train")
+    faces_te, neigh_te, labels_te, keys_te = load_split("test")
     y_train = le.transform(labels_tr)
     y_test = le.transform(labels_te)
 
@@ -174,21 +160,19 @@ def main():
     tab_train_df = df_idx.loc[keys_tr].reset_index()
     tab_test_df = df_idx.loc[keys_te].reset_index()
 
-    voxels_te_raw, vlabels_te_raw, vkeys_te_raw = load_aux_split("voxel", "voxels", "test")
-    voxels_te, _ = reindex_to_canonical(vkeys_te_raw, keys_te, voxels_te_raw, vlabels_te_raw)
     views_te_raw, mlabels_te_raw, mkeys_te_raw = load_aux_split("mv", "views", "test")
-    views_te, _ = reindex_to_canonical(mkeys_te_raw, keys_te, views_te_raw, mlabels_te_raw)
+    (views_te,) = reindex_to_canonical(mkeys_te_raw, keys_te, views_te_raw)
 
     def to_t(arr, dtype=torch.float32):
         return torch.tensor(arr, dtype=dtype, device=DEVICE)
 
-    points_te_t = to_t(points_te)
     faces_te_t, neigh_te_t = to_t(faces_te), to_t(neigh_te, torch.long)
-    voxels_te_t, views_te_t = to_t(voxels_te), to_t(views_te)
+    views_te_t = to_t(views_te)
 
     results: dict = {"complexity": {}, "inference_timing": {}, "calibration": {}, "permutation_importance": {}}
 
-    # ---------------- tabular + LightGBM: complexity, timing, calibration, permutation importance ----------------
+    # ---------------- tabular classical models + LightGBM ----------------
+    classical_probs = {}
     for name in ["LightGBM_tabular"] + CLASSICAL_MODEL_NAMES:
         path = REPORTS_DIR / f"{name}.joblib"
         bundle = joblib.load(path)
@@ -207,150 +191,109 @@ def main():
         timing["batch_total_s"] = batch_s
         timing["batch_throughput_per_s"] = len(X_test) / batch_s
         results["inference_timing"][name] = timing
-
         results["calibration"][name] = calibration_block(y_test, probs, n_classes)
+        classical_probs[name] = probs
 
         print(f"permutation importance: {name}...")
-        # n_jobs capped (not -1/all-24-cores) - spawning that many worker
-        # processes at once, each pickling a copy of the fitted model
-        # (RandomForest/ExtraTrees ensembles got bigger with more classes)
-        # plus X_test, hit a transient PicklingError/MemoryError during the
-        # multiprocessing handoff even with plenty of free RAM overall.
-        # n_jobs=1 (not 4) - this environment's multiprocessing handoff is
-        # currently hitting a hard BrokenProcessPool un-pickling error on
-        # every attempt (not just the occasional transient one the n_jobs=4
-        # choice above was already hedging against), so trading speed for
-        # reliability here rather than chasing the root cause.
+        # n_jobs=1 - this environment's multiprocessing handoff hits a
+        # BrokenProcessPool un-pickling error at n_jobs>1; trading speed
+        # for reliability rather than chasing the root cause.
         perm = permutation_importance(clf, X_test, y_test, n_repeats=N_PERMUTATION_REPEATS, random_state=42, scoring="f1_macro", n_jobs=1)
         order = np.argsort(-perm.importances_mean)
+        # Full ranking (all features, not just the top 20) - this report's
+        # feature-necessity analysis (scripts/analyze_feature_importance.py)
+        # needs every feature's score to find ones that are inconsequential
+        # across every model, not just each model's own top slice.
         results["permutation_importance"][name] = [
             {"feature": feature_names[i], "importance_mean": float(perm.importances_mean[i]), "importance_std": float(perm.importances_std[i])}
-            for i in order[:20]
+            for i in order
         ]
         print(f"  done: {name}")
 
-    # ---------------- torch (GPU) deep nets: complexity, timing, calibration ----------------
-    # PointEdgeNet / PointNet / PointNet2 - point-cloud input
-    for name, cls in [("PointEdgeNet", PointEdgeNet), ("PointNet", PointNet), ("PointNet2", PointNet2)]:
-        path = TORCH_REPORTS_DIR / f"{name}.pt"
-        model = load_torch(cls(n_classes), name)
-        results["complexity"][name] = {**torch_param_counts(model), "file_size_mb": file_size_mb(path)}
-
-        timing = time_model(lambda x: torch_predict_proba(model, x), lambda i: points_te_t[i:i + 1], len(points_te), N_SINGLE_TIMING, rng)
-        t0 = time.perf_counter()
-        probs = torch_predict_proba(model, points_te_t)
-        batch_s = time.perf_counter() - t0
-        timing["batch_total_s"] = batch_s
-        timing["batch_throughput_per_s"] = len(points_te) / batch_s
-        results["inference_timing"][name] = timing
-        results["calibration"][name] = calibration_block(y_test, probs, n_classes)
-        print(f"done: {name}")
-
-    # MeshFaceNet / MeshGAT - mesh-face + adjacency input
-    for name, cls in [("MeshFaceNet", MeshFaceNet), ("MeshGAT", MeshGAT)]:
-        path = TORCH_REPORTS_DIR / f"{name}.pt"
-        model = load_torch(cls(n_classes), name)
-        results["complexity"][name] = {**torch_param_counts(model), "file_size_mb": file_size_mb(path)}
-
-        timing = time_model(
-            lambda x: torch_predict_proba(model, *x),
-            lambda i: (faces_te_t[i:i + 1], neigh_te_t[i:i + 1]), len(faces_te), N_SINGLE_TIMING, rng,
-        )
-        t0 = time.perf_counter()
-        probs = torch_predict_proba(model, faces_te_t, neigh_te_t)
-        batch_s = time.perf_counter() - t0
-        timing["batch_total_s"] = batch_s
-        timing["batch_throughput_per_s"] = len(faces_te) / batch_s
-        results["inference_timing"][name] = timing
-        results["calibration"][name] = calibration_block(y_test, probs, n_classes)
-        print(f"done: {name}")
-
-    # VoxelCNN
-    path = TORCH_REPORTS_DIR / "VoxelCNN.pt"
-    model = load_torch(VoxelCNN(n_classes), "VoxelCNN")
-    results["complexity"]["VoxelCNN"] = {**torch_param_counts(model), "file_size_mb": file_size_mb(path)}
-    timing = time_model(lambda x: torch_predict_proba(model, x), lambda i: voxels_te_t[i:i + 1], len(voxels_te), N_SINGLE_TIMING, rng)
-    t0 = time.perf_counter()
-    probs = torch_predict_proba(model, voxels_te_t)
-    batch_s = time.perf_counter() - t0
-    timing["batch_total_s"] = batch_s
-    timing["batch_throughput_per_s"] = len(voxels_te) / batch_s
-    results["inference_timing"]["VoxelCNN"] = timing
-    results["calibration"]["VoxelCNN"] = calibration_block(y_test, probs, n_classes)
-    print("done: VoxelCNN")
-
-    # MVCNN
-    path = TORCH_REPORTS_DIR / "MVCNN.pt"
-    model = load_torch(MVCNN(n_classes), "MVCNN")
-    results["complexity"]["MVCNN"] = {**torch_param_counts(model), "file_size_mb": file_size_mb(path)}
-    timing = time_model(lambda x: torch_predict_proba(model, x), lambda i: views_te_t[i:i + 1], len(views_te), N_SINGLE_TIMING, rng)
-    t0 = time.perf_counter()
-    probs = torch_predict_proba(model, views_te_t)
-    batch_s = time.perf_counter() - t0
-    timing["batch_total_s"] = batch_s
-    timing["batch_throughput_per_s"] = len(views_te) / batch_s
-    results["inference_timing"]["MVCNN"] = timing
-    results["calibration"]["MVCNN"] = calibration_block(y_test, probs, n_classes)
-    print("done: MVCNN")
-
-    # FusionNet - mesh + tabular input. No persisted scaler to load - refit
-    # on the train split exactly like train_geometry_torch.py did (a
-    # StandardScaler fit is deterministic, so this reproduces the same
-    # scaler FusionNet was actually trained against).
+    # ---------------- FusionNetMV - mesh + tabular + multiview input ----------------
     X_train_shared, shared_scaler, _ = build_feature_matrix(tab_train_df)
     X_test_shared, _, _ = build_feature_matrix(tab_test_df, fit_scaler=shared_scaler)
     X_test_shared_t = to_t(X_test_shared)
-    path = TORCH_REPORTS_DIR / "FusionNet.pt"
-    model = load_torch(FusionNet(X_test_shared.shape[1], n_classes), "FusionNet")
-    results["complexity"]["FusionNet"] = {**torch_param_counts(model), "file_size_mb": file_size_mb(path)}
+    path = TORCH_REPORTS_DIR / "FusionNetMV.pt"
+    fnmv_model = load_torch(FusionNetMV(X_test_shared.shape[1], n_classes), "FusionNetMV")
+    results["complexity"]["FusionNetMV"] = {**torch_param_counts(fnmv_model), "file_size_mb": file_size_mb(path)}
     timing = time_model(
-        lambda x: torch_predict_proba(model, *x),
-        lambda i: (faces_te_t[i:i + 1], neigh_te_t[i:i + 1], X_test_shared_t[i:i + 1]), len(faces_te), N_SINGLE_TIMING, rng,
+        lambda x: torch_predict_proba(fnmv_model, *x),
+        lambda i: (faces_te_t[i:i + 1], neigh_te_t[i:i + 1], X_test_shared_t[i:i + 1], views_te_t[i:i + 1]), len(faces_te), N_SINGLE_TIMING, rng,
     )
     t0 = time.perf_counter()
-    probs = torch_predict_proba(model, faces_te_t, neigh_te_t, X_test_shared_t)
+    fnmv_probs = torch_predict_proba(fnmv_model, faces_te_t, neigh_te_t, X_test_shared_t, views_te_t)
     batch_s = time.perf_counter() - t0
     timing["batch_total_s"] = batch_s
     timing["batch_throughput_per_s"] = len(faces_te) / batch_s
-    results["inference_timing"]["FusionNet"] = timing
-    results["calibration"]["FusionNet"] = calibration_block(y_test, probs, n_classes)
-    print("done: FusionNet")
+    results["inference_timing"]["FusionNetMV"] = timing
+    results["calibration"]["FusionNetMV"] = calibration_block(y_test, fnmv_probs, n_classes)
+    print("done: FusionNetMV")
 
-    # MetricEmbeddingNet_KNN - mesh -> embedding -> k-NN vote (no softmax head)
-    embed_model = load_torch(MetricEmbeddingNet(64), "MetricEmbeddingNet")
-    knn_bundle = joblib.load(TORCH_REPORTS_DIR / "MetricEmbeddingNet_KNN.joblib")
-    knn = knn_bundle["knn"]
-    emb_path = TORCH_REPORTS_DIR / "MetricEmbeddingNet.pt"
-    knn_path = TORCH_REPORTS_DIR / "MetricEmbeddingNet_KNN.joblib"
-    embed_params = torch_param_counts(embed_model)
-    knn_param_count = int(knn._fit_X.size)  # stores the train embeddings (N x 64)
-    results["complexity"]["MetricEmbeddingNet_KNN"] = {
-        "total_params": embed_params["total_params"] + knn_param_count,
-        "trainable_params": embed_params["trainable_params"],
-        "non_trainable_params": embed_params["non_trainable_params"] + knn_param_count,
-        "file_size_mb": file_size_mb(emb_path) + file_size_mb(knn_path),
-        "note": "embedding net params + k-NN's stored train embeddings (Nx64), since a k-NN's 'parameters' are its reference set",
+    # ---------------- ContextGNN - transductive, whole-graph forward pass ----------------
+    keys_all = df["key"].tolist()
+    X_all, _, _ = build_feature_matrix(df, fit_scaler=shared_scaler)
+    graph = json.loads(GRAPH_PATH.read_text(encoding="utf-8"))
+    edge_index = build_edge_index(keys_all, [tuple(e) for e in graph["edges"]]).to(DEVICE)
+    X_all_t = to_t(X_all)
+    test_mask = np.array([k in set(keys_te.tolist()) for k in keys_all])
+
+    gnn_path = TORCH_REPORTS_DIR / "ContextGNN.pt"
+    gnn_model = load_torch(ContextGNN(X_all.shape[1], n_classes), "ContextGNN")
+    results["complexity"]["ContextGNN"] = {**torch_param_counts(gnn_model), "file_size_mb": file_size_mb(gnn_path)}
+
+    # Single-element timing is not meaningful here (see module docstring) -
+    # measure the one real cost instead: a fresh whole-graph forward pass.
+    graph_forward_latencies = []
+    for _ in range(10):
+        t0 = time.perf_counter()
+        with torch.no_grad():
+            gnn_probs_all = torch.softmax(gnn_model(X_all_t, edge_index), dim=1).cpu().numpy()
+        graph_forward_latencies.append(time.perf_counter() - t0)
+    results["inference_timing"]["ContextGNN"] = {
+        "whole_graph_forward_mean_ms": float(np.mean(graph_forward_latencies) * 1000),
+        "whole_graph_forward_std_ms": float(np.std(graph_forward_latencies) * 1000),
+        "n_nodes": int(X_all.shape[0]),
+        "note": "transductive architecture - classifying even one new element requires a full-graph forward pass, not a per-element call",
+    }
+    gnn_probs_test = gnn_probs_all[test_mask]
+    test_keys_in_mask_order = [k for k, m in zip(keys_all, test_mask) if m]
+    (gnn_probs_test,) = reindex_to_canonical(np.array(test_keys_in_mask_order), keys_te, gnn_probs_test)
+    results["calibration"]["ContextGNN"] = calibration_block(y_test, gnn_probs_test, n_classes)
+    print("done: ContextGNN")
+
+    # ---------------- StackingEnsemble - meta-learner over 4 base models ----------------
+    stack_bundle = joblib.load(TORCH_REPORTS_DIR / "StackingEnsemble.joblib")
+    meta_learner = stack_bundle["meta_learner"]
+    meta_param_count = int(meta_learner.coef_.size + meta_learner.intercept_.size)
+    base_param_total = sum(
+        results["complexity"][n].get("param_count", results["complexity"][n].get("total_params", 0))
+        for n in ["RandomForest", "LightGBM_tabular", "XGBoost", "FusionNetMV"]
+    )
+    results["complexity"]["StackingEnsemble"] = {
+        "meta_learner_param_count": meta_param_count,
+        "base_model_param_total": int(base_param_total),
+        "total_params": int(base_param_total + meta_param_count),
+        "note": "sum of its 4 base models' parameters plus the logistic-regression meta-learner - a prediction always runs every base model first",
     }
 
-    def mknn_predict(faces, neigh, batch_size=32):
-        n = faces.shape[0]
-        with torch.no_grad():
-            chunks = [embed_model(faces[s:s + batch_size], neigh[s:s + batch_size]) for s in range(0, n, batch_size)]
-            emb = torch.cat(chunks, dim=0).cpu().numpy()
-        probs = knn.predict_proba(emb)
-        full = np.zeros((probs.shape[0], n_classes))
-        full[:, knn.classes_] = probs
-        return full
-
-    timing = time_model(lambda x: mknn_predict(*x), lambda i: (faces_te_t[i:i + 1], neigh_te_t[i:i + 1]), len(faces_te), N_SINGLE_TIMING, rng)
+    meta_X_test = np.concatenate(
+        [classical_probs["RandomForest"], classical_probs["LightGBM_tabular"], classical_probs["XGBoost"], fnmv_probs], axis=1,
+    )
     t0 = time.perf_counter()
-    probs = mknn_predict(faces_te_t, neigh_te_t)
-    batch_s = time.perf_counter() - t0
-    timing["batch_total_s"] = batch_s
-    timing["batch_throughput_per_s"] = len(faces_te) / batch_s
-    results["inference_timing"]["MetricEmbeddingNet_KNN"] = timing
-    results["calibration"]["MetricEmbeddingNet_KNN"] = calibration_block(y_test, probs, n_classes)
-    print("done: MetricEmbeddingNet_KNN")
+    stack_probs = meta_learner.predict_proba(meta_X_test)
+    meta_batch_s = time.perf_counter() - t0
+    base_batch_s = sum(
+        results["inference_timing"][n]["batch_total_s"] for n in ["RandomForest", "LightGBM_tabular", "XGBoost", "FusionNetMV"]
+    )
+    results["inference_timing"]["StackingEnsemble"] = {
+        "batch_total_s": base_batch_s + meta_batch_s,
+        "batch_throughput_per_s": len(meta_X_test) / (base_batch_s + meta_batch_s),
+        "meta_learner_batch_s": meta_batch_s,
+        "note": "sum of all 4 base models' batch inference time plus the meta-learner's own (negligible) predict cost",
+    }
+    results["calibration"]["StackingEnsemble"] = calibration_block(y_test, stack_probs, n_classes)
+    print("done: StackingEnsemble")
 
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     OUT_PATH.write_text(json.dumps(results, indent=None))

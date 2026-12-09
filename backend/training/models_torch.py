@@ -414,6 +414,36 @@ class TabularMLP(nn.Module):
         return self.block(x)
 
 
+class MeshFaceNetMV(nn.Module):
+    """MeshFaceNet + a multiview (_MVBackbone, as used by MVCNN) branch -
+    one controlled addition on top of the plain mesh-only architecture, to
+    isolate whatever accuracy delta the rendered-view context adds on its
+    own, rather than changing anything else about the mesh backbone/head."""
+
+    def __init__(self, n_classes: int, dropout: float = 0.5, use_attention: bool = False):
+        super().__init__()
+        self.mesh_backbone = _MeshBackbone(use_attention=use_attention)
+        self.mv_backbone = _MVBackbone()
+        self.head = nn.Sequential(
+            nn.Linear(1024 + 64, 512), nn.ReLU(), nn.Dropout(dropout),
+            nn.Linear(512, 256), nn.ReLU(), nn.Dropout(dropout),
+            nn.Linear(256, n_classes),
+        )
+
+    def forward(self, faces: torch.Tensor, neighbors: torch.Tensor, views: torch.Tensor) -> torch.Tensor:
+        mesh_emb = self.mesh_backbone(faces, neighbors)
+        b, v, h, w, c = views.shape
+        mv_x = views.permute(0, 1, 4, 2, 3).reshape(b * v, c, h, w)
+        mv_emb = self.mv_backbone(mv_x).reshape(b, v, -1).max(dim=1)[0]
+        fused = torch.cat([mesh_emb, mv_emb], dim=-1)
+        return self.head(fused)
+
+
+class MeshGATMV(MeshFaceNetMV):
+    def __init__(self, n_classes: int, dropout: float = 0.5):
+        super().__init__(n_classes, dropout, use_attention=True)
+
+
 class FusionNet(nn.Module):
     def __init__(self, n_features: int, n_classes: int, dropout: float = 0.4):
         super().__init__()
@@ -432,6 +462,31 @@ class FusionNet(nn.Module):
         return self.head(fused)
 
 
+class FusionNetMV(nn.Module):
+    """FusionNet (mesh + tabular) plus the same multiview branch added to
+    MeshFaceNetMV/MeshGATMV - the three-way fusion variant."""
+
+    def __init__(self, n_features: int, n_classes: int, dropout: float = 0.4):
+        super().__init__()
+        self.mesh_backbone = _MeshBackbone(use_attention=False)
+        self.tabular = TabularMLP(n_features)
+        self.mv_backbone = _MVBackbone()
+        self.head = nn.Sequential(
+            nn.Linear(1024 + 64 + 64, 256), nn.ReLU(), nn.Dropout(dropout),
+            nn.Linear(256, 128), nn.ReLU(), nn.Dropout(dropout),
+            nn.Linear(128, n_classes),
+        )
+
+    def forward(self, faces: torch.Tensor, neighbors: torch.Tensor, tabular: torch.Tensor, views: torch.Tensor) -> torch.Tensor:
+        mesh_emb = self.mesh_backbone(faces, neighbors)
+        tab_emb = self.tabular(tabular)
+        b, v, h, w, c = views.shape
+        mv_x = views.permute(0, 1, 4, 2, 3).reshape(b * v, c, h, w)
+        mv_emb = self.mv_backbone(mv_x).reshape(b, v, -1).max(dim=1)[0]
+        fused = torch.cat([mesh_emb, tab_emb, mv_emb], dim=-1)
+        return self.head(fused)
+
+
 # ----------------------------------------------------- MetricEmbeddingNet ---
 
 class MetricEmbeddingNet(nn.Module):
@@ -444,3 +499,69 @@ class MetricEmbeddingNet(nn.Module):
         emb = self.backbone(faces, neighbors)
         emb = self.projection(emb)
         return F.normalize(emb, p=2, dim=-1)
+
+
+# ------------------------------------------------------------ ContextGNN ---
+
+class GraphAggregate(nn.Module):
+    """Mean+max neighbor aggregation via scatter_reduce - the whole-dataset
+    analogue of MeshGATAggregate/_neighbor_max_aggregate's mesh-face
+    neighbor aggregation above, generalized from a fixed-3 face-adjacency to
+    a variable-degree element-relationship graph (see
+    scripts/build_relationship_graph.py: edges from real IFC relationships
+    - ConnectedTo/a door's opening-fills-wall chain - plus spatial k-NN by
+    element centroid). edge_index must already include a self-loop for
+    every node (added in train_context_gnn.py) so a node with no real
+    neighbor still aggregates a well-defined value (itself) rather than an
+    empty reduction."""
+
+    def __init__(self, in_dim: int, out_dim: int):
+        super().__init__()
+        self.proj = nn.Linear(in_dim * 3, out_dim)  # self + mean-neighbor + max-neighbor
+        self.bn = nn.BatchNorm1d(out_dim)
+
+    def forward(self, x: torch.Tensor, edge_index: torch.Tensor) -> torch.Tensor:
+        src, dst = edge_index[0], edge_index[1]
+        n, d = x.shape
+        gathered = x[src]
+        idx = dst.unsqueeze(1).expand(-1, d)
+
+        mean_agg = torch.zeros(n, d, device=x.device, dtype=x.dtype)
+        mean_agg.scatter_reduce_(0, idx, gathered, reduce="mean", include_self=False)
+        max_agg = torch.zeros(n, d, device=x.device, dtype=x.dtype)
+        max_agg.scatter_reduce_(0, idx, gathered, reduce="amax", include_self=False)
+
+        combined = torch.cat([x, mean_agg, max_agg], dim=1)
+        return F.relu(self.bn(self.proj(combined)))
+
+
+class ContextGNN(nn.Module):
+    """Classifies each element using not just its own engineered tabular
+    features, but its neighbors' features too - every other architecture in
+    this file sees one element in total isolation. Node features are the
+    same engineered tabular vector FusionNetMV's tabular branch uses;
+    edges come from scripts/build_relationship_graph.py's one-time
+    element-relationship graph (real IFC relationships + spatial k-NN,
+    block-diagonal across source models - no edges between elements from
+    different source files). Trained transductively, full-batch (the whole
+    dataset's graph fits easily in GPU memory at this scale) - see
+    train_context_gnn.py for the train/test masking."""
+
+    def __init__(self, n_features: int, n_classes: int, dropout: float = 0.3, hidden: int = 128):
+        super().__init__()
+        self.embed = nn.Sequential(
+            nn.Linear(n_features, 256), nn.ReLU(), nn.BatchNorm1d(256), nn.Dropout(dropout),
+            nn.Linear(256, hidden), nn.ReLU(), nn.BatchNorm1d(hidden),
+        )
+        self.agg1 = GraphAggregate(hidden, hidden)
+        self.agg2 = GraphAggregate(hidden, hidden)
+        self.head = nn.Sequential(
+            nn.Linear(hidden, 64), nn.ReLU(), nn.Dropout(dropout),
+            nn.Linear(64, n_classes),
+        )
+
+    def forward(self, x: torch.Tensor, edge_index: torch.Tensor) -> torch.Tensor:
+        h = self.embed(x)
+        h = h + self.agg1(h, edge_index)
+        h = h + self.agg2(h, edge_index)
+        return self.head(h)
